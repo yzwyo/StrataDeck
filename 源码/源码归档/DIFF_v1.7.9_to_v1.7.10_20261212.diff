@@ -1,0 +1,52 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.10\源码\源码归档\strata_launcher_v1.7.9_20261212.py	2026-12-12 02:10:31.848220100 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.10\strata_launcher.py	2026-12-12 03:23:03.475479200 +0800
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "1.7.9-portable"
++VERSION = "1.7.10-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -5429,6 +5429,25 @@
+ 
+     THIRD_PARTY_SHARD_RE = __import__("re").compile(r"^(.+)-(\d{5})-of-(\d{5})\.gguf$", __import__("re").I)
+ 
++
++    def _third_party_foreign_data_dir(self) -> str:
++        """全局 %APPDATA%\Strata\settings.json 的 data_dir 若不在本便携包内，返回提示文本（否则空）。"""
++        try:
++            appdata = os.environ.get("APPDATA") or ""
++            if not appdata:
++                return ""
++            f = Path(appdata) / "Strata" / "settings.json"
++            if not f.is_file():
++                return ""
++            d = json.loads(f.read_text(encoding="utf-8")).get("data_dir") or ""
++            if not d:
++                return ""
++            if str(Path(d).resolve()).lower().startswith(str(BASE).lower()):
++                return ""
++            return f"[警告] 全局 data_dir 记录的是 {d}（不在本便携包内）；本次已强制改用 {self.models_root}"
++        except Exception:
++            return ""
++
+     def _third_party_gguf_set(self, folder: Path, label: str = ""):
+         """在 folder（及其一层子目录）里找一组 GGUF 分片：返回 (root, roles, missing, total)。
+         roles: {"shard1": path, "shard2": path, ...}；missing: 缺失的分片序号列表。"""
+@@ -5523,7 +5542,13 @@
+         args = [str(python), str(self._setup_py()), "--family", family, "--model", model,
+                 "--gguf-dir", str(root), "--custom-label", name,
+                 "--prepared-beside-files",
+-                "--models-dir", str(folder.parent), "--yes", "--no-start", "--output", "human"]
++                "--models-dir", str(folder.parent),
++                "--data-dir", str(self.models_root),      # 本次写盘一律落在本便携包的 runtime\models
++                "--set-default-data-dir",                 # 并把全局记忆同步到本包，避免下次回落到旧副本
++                "--yes", "--no-start", "--output", "human"]
++        warn_line = self._third_party_foreign_data_dir()
++        if warn_line:
++            self._append(warn_line + "\n")
+         args += self._third_party_gguf_args(root, roles)
+         self._append(f"[第三方安装] 分片组：{root}（共 {total} 片）\n")
+         try:

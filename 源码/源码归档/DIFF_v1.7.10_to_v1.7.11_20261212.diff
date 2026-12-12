@@ -1,0 +1,44 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.11\源码\源码归档\strata_launcher_v1.7.10_20261212.py	2026-12-12 03:23:03.475479200 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.11\strata_launcher.py	2026-12-12 17:38:08.108724900 +0800
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "1.7.10-portable"
++VERSION = "1.7.11-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -347,10 +347,20 @@
+ 
+ 
+ def find_strata_vision_exe(extra_root: Path | None = None) -> str | None:
+-    """定位视觉读取器 strata-vision.exe，找不到返回 None。"""
+-    roots = [Path.home() / "AppData" / "Local" / "Strata" / "components" / "shapes"]
+-    if extra_root:
+-        roots.insert(0, Path(extra_root) / "shapes")
++    """定位视觉读取器 strata-vision.exe，找不到返回 None。
++
++    搜索顺序：调用方给的组件根 → STRATA_COMPONENTS_DIR → 便携版 BASE\runtime\components
++    → 普通安装 %LOCALAPPDATA%\Strata\components。多版本并存时取版本最高者（1.4.2 规则）。"""
++    roots = []
++    for base in (Path(extra_root) if extra_root else None,
++                 Path(os.environ["STRATA_COMPONENTS_DIR"]) if os.environ.get("STRATA_COMPONENTS_DIR") else None,
++                 BASE / "runtime" / "components",
++                 Path.home() / "AppData" / "Local" / "Strata" / "components"):
++        if base is None:
++            continue
++        shapes = Path(base) / "shapes"
++        if shapes not in roots:
++            roots.append(shapes)
+     for root in roots:
+         if not root.exists():
+             continue
+@@ -1284,6 +1294,7 @@
+                 args.append("--vision")
+         else:
+             cfg.pop("vision", None)
++            args = strip_vision_flags(args)   # 找不到读取器就彻底关掉，不留“有 flag 无段”的半开状态
+     else:
+         cfg.pop("vision", None)
+         args = strip_vision_flags(args)

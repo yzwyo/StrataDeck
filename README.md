@@ -1,0 +1,281 @@
+# StrataDeck
+
+**中文** | [English](#english)
+
+把 Strata 本地推理变成"点几下就能用"的 Windows 桌面工具。
+
+[Strata](https://github.com/Niko1221/Strata)（MIT）的推理引擎很强，但命令行参数多、模型部件杂、
+版本和路径一改就报错。StrataDeck 在它外面做了一层可视化壳：**模型下载安装、引擎更新、参数调优、
+多套搭配模板**全在界面里完成，配置随身携带、目录可整体搬移。
+
+> 不是"起服务脚本"，而是把最容易出错的环节（下载、切分、路径、部件搭配）做成可点、可看、可复用的流程。
+
+![模型下载](docs/screenshots/01-model-download.png)
+
+---
+
+## 它解决什么问题
+
+| 原生使用的痛点 | StrataDeck 的做法 |
+|---|---|
+引擎/模型/参数全靠命令行，错一个字母就跑不起来 | 表单化配置，路径与参数即时校验，保存即生效 |
+几十 GB 模型只能整包重下、断了重来 | **分段多线程下载**，可暂停、续传、切源，装完自动切分与安装 |
+第三方 GGUF 要自己拼 `--pack/--native/--ple` | **第三方模型下载器**：贴地址即下载并安装，自动识别分片与 mmproj |
+引擎版本靠手动比对，更新靠翻 Release | **引擎与程序管理**：检查官方版本、分项安装/更新、离线包安装 |
+每种搭配都要重配一遍，重复占几十 GB | **搭配模板 + 部件复用**：第三方权重可共用 UD 的 n-gram/视觉/MTP |
+换目录/换机器配置全丢 | **便携化**：配置只存相对路径，整目录改名搬移都不失效 |
+
+## 五大核心能力
+
+### 1. 官方模型：分段多线程下载 + 自动安装
+
+- 三类下载源：HuggingFace 官方直链、HF 国内镜像、ModelScope，可随时切换
+- 大文件分片并行下载，实时进度与速度，支持暂停 / 继续 / 取消 / 清理
+- 完成后自动切分权重、生成模型包、构建 MTP 草稿层，无需再敲命令
+- 断点续传：中断后重新开始会复用已有分片
+
+### 2. 第三方模型下载器
+
+- 粘贴 GGUF 直链或 HuggingFace 仓库地址，自动解析仓库内的 GGUF 文件
+- 支持多分片（`00001-of-00002` …）、自定义模型名与保存目录
+- 支持"只下分片一"，其余部件（n-gram / 视觉 / MTP）复用已有文件
+- 下载后一键「安装自定义模型」，生成配置并可立即启动
+
+### 3. 引擎与程序管理（安装 / 更新）
+
+![引擎更新](docs/screenshots/02-engine-update.png)
+
+- 显示当前引擎版本与构建（如 `0.1.77 · cuda13 · sm_120`），并比对官方最新版本
+- 分项管理：主引擎（Qwen3.8/3.6）、`q4_lite`（Qwen4 专用）、Control、Terminal
+- 三种安装方式：官方仓库下载、选择官方引擎包、选择 Strata 安装包（zip）
+- 网络不通时明确提示检查连通性，已安装版本仍可正常使用
+
+### 4. 运行参数可视化管理
+
+![运行参数](docs/screenshots/03-runtime-params.png)
+
+| 类别 | 可调项 |
+|---|---|
+容量 | 最大上下文（32K / 64K / 128K / 256K / 1M）、预填充长度、KV 常驻、显存预留、RAM 余量 |
+性能 | 专家缓存、KV 量化（int8）、投机解码层数、MTP 草稿深度、GPU 编号、多 GPU 询问 |
+行为 | 草稿器（MTP / DFlash2）、推理强度、思考模式、视觉开关、engram（内置 IQ4_NL / 高精度 Q8_0）、内存守卫 |
+
+保存后写入模板并同步 `profiles.json`（相对路径），下次启动直接复用；参数与模板不一致时会提示。
+
+### 5. 模型自由搭配（省空间的关键）
+
+![模型与地址](docs/screenshots/04-model-paths.png)
+
+Strata 的 Qwen4 模型由多个部件组成，本工具允许按部件自由组合：
+
+```text
+第三方主权重（分片一）
+  + UD 的内置 n-gram 表（IQ4_NL 分片二）
+  + 任意可用的 mmproj 视觉投影
+  + 可复用的 MTP 草稿层（mtp-rt）
+```
+
+收益：
+
+- 新模型只下"分片一"，n-gram / mmproj / MTP 直接复用 → **省下数十 GB**
+- 每套组合保存为独立模板（名称 + 模板路径 + 各部件路径），随时切换
+- 官方与第三方模型共用同一份视觉/草稿组件，便于集中管理
+
+## 系统要求
+
+| 项 | 要求 |
+|---|---|
+系统 | Windows 10 / 11 x64 |
+显卡 | NVIDIA RTX（sm_75 / 86 / 89 / 120），CUDA 13 构建；需较新驱动 |
+磁盘 | 引擎约 1.3 GB；模型 20–80 GB（按量化与部件） |
+内存 | 建议 32 GB（MoE 模型的专家层会占用较多内存） |
+网络 | 安装引擎与模型时需要；之后可离线推理 |
+
+AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
+
+## 下载与安装
+
+| 附件 | 大小 | 含引擎 / CUDA | 适合 |
+|---|---|---|---|
+`StrataDeck-1.8.0-terminal-init-win64.zip` | ≈ 295 MB | ❌ / ❌ | **推荐**：合规、体积小；首次用「安装引擎」从官方获取 |
+`StrataDeck-1.8.0-portable-full-win64.zip` | ≈ 986 MB | ✅ / ✅ | 想解压即用；含 NVIDIA 运行库，需自行遵守 CUDA EULA |
+`StrataDeck-1.8.0-launcher-only.zip` | ≈ 29 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器 |
+
+使用步骤（以 terminal-init 为例）：
+
+1. 解压到任意目录（建议非系统盘，预留 100 GB）
+2. 双击 `StrataDeck_Portable.exe`
+3. 「引擎下载」→ 安装引擎（官方源，按显卡自动匹配）
+4. 「模型下载」→ 选择模型与源 → 安装
+5. 「启动」→ 浏览器访问 `http://127.0.0.1:8080/v1`（OpenAI 兼容）或勾选自动打开
+
+> 所有附件**都不含模型权重**。详细步骤见包内 `首次使用说明.md`。
+
+## 技术要点
+
+- **便携**：`profiles.json` / `settings.json` 只保存 BASE 内相对路径，目录改名、搬盘都不失效
+- **配置双写**：`profiles.json` 为每套配置保存完整快照（`base` + `base_hash`）；
+  模板被外部工具改动时自动吸收一次，平时以启动器配置为准，避免"保存后被旧模板覆盖"
+- **部件校验**：`pack / tokenizer / native / PLE / expert_profile / mtp` 分项存在性检查，缺失直接提示
+- **模板自愈**：模板丢失时可由 profile 快照重建，或按当前"模型包目录"重新生成
+- **栈**：Python + CustomTkinter（CC0）+ PyInstaller；单文件程序 `strata_launcher.py`
+
+## 从源码构建
+
+```bat
+python -m pip install customtkinter pillow pyinstaller
+python -m PyInstaller --noconfirm --clean StrataDeck.spec
+```
+
+产物 `dist\StrataDeck.exe`，重命名为 `StrataDeck_Portable.exe` 即可。
+
+## 目录结构（发行包）
+
+```text
+StrataDeck_Portable.exe    主程序
+runtime\components         引擎（q4_lite 0.1.77 cuda13）与 Control 0.1.78   ← 仅 full 含引擎
+runtime\strata             Strata Terminal（MIT）
+runtime\models             模型与模型包（安装后生成）
+profiles.json / settings.json  启动器配置（相对路径）
+源码\                      开发文档、版本索引、会话记录、历史 diff
+便携版说明.md / 首次使用说明.md
+```
+
+## 常见问题
+
+**启动报 `index.txt` / `vocab.json` 缺失**
+模型包或分词器没生成。确认「模型包目录」指向实际存在的 `packs\<tag>` 目录，或重新执行「安装所选模型」。
+
+**提示「模板丢失」**
+模板被删除或改名。确认其余路径正常后点「保存配置」，会按当前配置重建模板。
+
+**改了目录名后启动失败**
+本版用相对路径，正常不受影响；若曾手工填过绝对路径，点一次「保存配置」即可刷新。
+
+**速度慢 / 显存不足**
+降低上下文、KV 常驻或换更小量化；日志里 `expert cache hit rate` 与 `resident RAM` 是关键指标。
+
+**无法连接官方仓库**
+引擎安装依赖 github.com；可改用「选择官方引擎包」离线安装。
+
+## 许可与合规
+
+- 本项目代码：MIT（见 `LICENSE`）
+- Strata Terminal / 引擎：MIT（© 2026 Niko1221 and the Strata contributors）
+- 第三方依赖：见 `THIRD_PARTY_NOTICES.md`
+- `portable-full` 附件含 NVIDIA CUDA 运行库（cublas 等），再分发受 **NVIDIA CUDA EULA** 限制；
+  源码仓与 `terminal-init` 附件均不含这些文件
+
+## 免责声明
+
+第三方启动器，与 Strata 官方无隶属关系。模型权重不随任何附件分发，使用者需遵守各模型许可。
+
+---
+
+# English
+
+**A visual manager that turns [Strata](https://github.com/Niko1221/Strata) (MIT) local inference into a point-and-click experience on Windows.**
+
+Strata's engine is fast, but its CLI has many flags, its models have multiple parts, and any path or
+version change breaks the launch. StrataDeck wraps it with a GUI: download & install models, update
+engines, tune runtime parameters, and keep reusable model-mix templates — portable, with all paths
+stored relatively so the whole folder can be moved or renamed.
+
+![Model download](docs/screenshots/01-model-download.png)
+
+## Pain points it solves
+
+| Native workflow | StrataDeck |
+|---|---|
+Everything via CLI flags; one typo fails the run | Form-based config with instant validation; save to apply |
+Re-download tens of GB from scratch after a drop | **Segmented multi-threaded downloads** with pause/resume/source switching |
+Third-party GGUF needs manual `--pack/--native/--ple` | **Third-party downloader**: paste a URL, it parses shards and mmproj |
+Engine versions compared by hand | **Engine & runtime manager**: version check, per-component install/update, offline packages |
+Each combination re-configured and stored again | **Mix templates + part reuse**: third-party weights reuse UD n-gram/vision/MTP |
+Moving the folder loses the config | **Portable**: relative paths only; rename or relocate freely |
+
+## Five core capabilities
+
+1. **Official models — segmented downloads with auto-install**
+   HuggingFace direct, HF mirror and ModelScope sources; parallel chunks with pause/resume/cancel;
+   automatic sharding, pack generation and MTP draft-layer build.
+
+2. **Third-party model downloader**
+   Paste a GGUF link or a HuggingFace repo URL; multi-shard support; custom model name and folder;
+   install with one click and launch immediately.
+
+3. **Engine & runtime management**
+
+   ![Engine update](docs/screenshots/02-engine-update.png)
+
+   Shows the installed engine build (e.g. `0.1.77 · cuda13 · sm_120`) and compares with the latest
+   release; manages main engine, `q4_lite`, Control and Terminal separately; supports official
+   downloads, official engine packages and Strata installer zips.
+
+4. **Visual runtime tuning**
+
+   ![Runtime parameters](docs/screenshots/03-runtime-params.png)
+
+   Context size (32K–1M), prefill, KV precision, KV residency, VRAM reserve, RAM headroom,
+   expert cache, spec decode depth, MTP depth, GPU index, drafting mode (MTP/DFlash2), effort,
+   thinking, vision, engram selection, memory guard.
+
+5. **Free model mixing (the big disk saver)**
+
+   ![Model paths](docs/screenshots/04-model-paths.png)
+
+   ```text
+   third-party main shard
+     + UD built-in n-gram table (IQ4_NL shard 2)
+     + any available mmproj vision projector
+     + reusable MTP draft layer (mtp-rt)
+   ```
+
+   Download only shard 1 of a new model and reuse existing parts — saving tens of GB — and store
+   each combination as its own template.
+
+## Requirements
+
+Windows 10/11 x64 · NVIDIA RTX (sm_75/86/89/120) with recent drivers · ~1.3 GB for the engine ·
+20–80 GB for models · 32 GB RAM recommended. AMD / Apple Silicon / CPU-only are not supported by
+this CUDA build.
+
+## Downloads
+
+| Asset | Size | Engine/CUDA | For |
+|---|---|---|---|
+`StrataDeck-1.8.0-terminal-init-win64.zip` | ≈ 295 MB | no / no | **Recommended**: compliant and small; install the engine from the official source on first run |
+`StrataDeck-1.8.0-portable-full-win64.zip` | ≈ 986 MB | yes / yes | Unzip and run; bundles NVIDIA runtime, subject to the CUDA EULA |
+`StrataDeck-1.8.0-launcher-only.zip` | ≈ 29 MB | no / no | For users who already have Strata |
+
+Quick start: unzip → run `StrataDeck_Portable.exe` → install the engine (terminal-init) or skip
+(full) → install a model → Start → open `http://127.0.0.1:8080/v1`.
+
+> No model weights are bundled in any asset.
+
+## Technical notes
+
+- Portable: `profiles.json` / `settings.json` store only paths relative to BASE
+- Config mirroring: each profile keeps a full snapshot (`base` + `base_hash`); external template
+  edits are absorbed once, otherwise the launcher config wins
+- Part validation: `pack / tokenizer / native / PLE / expert_profile / mtp` are checked individually
+- Self-healing templates: a missing template can be rebuilt from the profile snapshot
+- Stack: Python + CustomTkinter (CC0) + PyInstaller; single-file program `strata_launcher.py`
+
+## Build from source
+
+```bat
+python -m pip install customtkinter pillow pyinstaller
+python -m PyInstaller --noconfirm --clean StrataDeck.spec
+```
+
+## License
+
+MIT for this launcher; Strata Terminal/engine is MIT (© 2026 Niko1221 and the Strata contributors);
+third-party notices in `THIRD_PARTY_NOTICES.md`. The `portable-full` asset contains NVIDIA CUDA
+runtime libraries whose redistribution is governed by the NVIDIA CUDA EULA.
+
+## Disclaimer
+
+An independent third-party launcher, not affiliated with the Strata project. Model weights are not
+redistributed here; follow each model's license.

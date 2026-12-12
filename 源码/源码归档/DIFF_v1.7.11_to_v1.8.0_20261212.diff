@@ -1,0 +1,140 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.8.0\源码\源码归档\strata_launcher_v1.7.11_20261212.py	2026-12-12 17:38:08.108724900 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.8.0\strata_launcher.py	2026-12-12 18:49:27.000492900 +0800
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "1.7.11-portable"
++VERSION = "1.8.0-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -109,6 +109,39 @@
+         return raw
+ 
+ 
++def _path_like(text: str) -> bool:
++    """像路径的字符串才做相对化：含分隔符、且不是命令行开关。"""
++    return bool(text) and ("\\" in text or "/" in text) and not text.startswith("-")
++
++
++def to_portable_tree(value):
++    """递归：dict/list/str 里的 BASE 内绝对路径转相对，BASE 外与非路径字符串保持原样。"""
++    if isinstance(value, dict):
++        return {k: to_portable_tree(v) for k, v in value.items()}
++    if isinstance(value, list):
++        return [to_portable_tree(v) for v in value]
++    if isinstance(value, str):
++        return to_portable(value) if _path_like(value) else value
++    return value
++
++
++def from_portable_tree(value):
++    if isinstance(value, dict):
++        return {k: from_portable_tree(v) for k, v in value.items()}
++    if isinstance(value, list):
++        return [from_portable_tree(v) for v in value]
++    if isinstance(value, str):
++        return from_portable(value) if _path_like(value) else value
++    return value
++
++
++def sha256_file(path: Path) -> str:
++    try:
++        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
++    except OSError:
++        return ""
++
++
+ #: profile.paths 里需要相对化的键（顺序即 PATHS 顺序）
+ PROFILE_PATH_KEYS = ("pack", "native", "ple", "ple_hires", "expert_profile",
+                      "tokenizer", "mmproj", "mtp", "dflash2")
+@@ -123,6 +156,8 @@
+     paths = q.get("paths") or {}
+     q["paths"] = {k: (to_portable(paths.get(k, "")) if k in PROFILE_PATH_KEYS else paths.get(k, ""))
+                   for k in paths}
++    if isinstance(q.get("base"), dict):
++        q["base"] = to_portable_tree(q["base"])
+     return q
+ 
+ 
+@@ -130,6 +165,8 @@
+     q = json.loads(json.dumps(p))
+     if str(q.get("config", "")).strip():
+         q["config"] = from_portable(q["config"])
++    if isinstance(q.get("base"), dict):
++        q["base"] = from_portable_tree(q["base"])
+     paths = q.get("paths") or {}
+     q["paths"] = {k: (from_portable(paths.get(k, "")) if k in PROFILE_PATH_KEYS else paths.get(k, ""))
+                   for k in paths}
+@@ -1228,7 +1265,12 @@
+ def build_run_config(profile: dict, engine_log: Path | None = None, cwd: Path | None = None) -> dict:
+     # profiles.json 里存的是相对路径；这里统一还原成绝对，避免依赖调用方/CWD。
+     cfg_path = Path(from_portable(profile["config"]))
+-    template = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
++    if isinstance(profile.get("base"), dict):          # 1.8.0：整份快照优先（模板丢了也能生成 run 配置）
++        template = from_portable_tree(profile["base"])
++    elif cfg_path.is_file():
++        template = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
++    else:
++        raise FileNotFoundError(f"模板与 profile.base 都不存在：{cfg_path}")
+     cfg = json.loads(json.dumps(template))
+     params = profile.get("params", {})
+     if str(params.get("model_name", "")).strip():
+@@ -1464,9 +1506,29 @@
+         "config": str(cfg_path),
+         "paths": paths,
+         "params": params,
++        # 整份模板快照（路径已相对化）：以后模板新增的键/路径不必再改 profile 结构
++        "base": to_portable_tree(cfg),
++        "base_hash": sha256_file(Path(cfg_path)),
+     }
+ 
+ 
++def sync_profile_from_template(profile: dict) -> bool:
++    """模板自上次吸收后被外部改过（或首次迁移）时，以模板为准刷新 profile。
++    返回是否发生了吸收。"""
++    cfg_path = Path(from_portable(profile.get("config") or ""))
++    if not cfg_path.is_file():
++        return False
++    digest = sha256_file(cfg_path)
++    if isinstance(profile.get("base"), dict) and profile.get("base_hash") and digest == profile["base_hash"]:
++        return False
++    fresh = profile_from_config(cfg_path, profile.get("name") or "")
++    # 路径以模板为准（安装/外部工具改的）；参数保留界面里的值，避免迁移时把用户调好的参数冲掉
++    profile["paths"] = fresh["paths"]
++    profile["base"] = fresh["base"]
++    profile["base_hash"] = fresh["base_hash"]
++    return True
++
++
+ # ============================================================================
+ # 主窗口
+ # ============================================================================
+@@ -2515,6 +2577,9 @@
+                 return
+ 
+         try:
++            if sync_profile_from_template(profile):
++                self._append("[模板] 检测到模板被外部修改，已按模板刷新 profile（路径/参数以模板为准）\n")
++                save_profiles(self.profiles)
+             cfg = build_run_config(profile, engine_log=LOG_DIR / f"{self._safe(profile['name'])}.engine.log", cwd=self.strata_dir)
+         except Exception as e:
+             messagebox.showerror("配置错误", f"生成配置失败：\n{e}")
+@@ -2948,6 +3013,8 @@
+         except OSError:
+             pass
+         target.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
++        profile["base"] = to_portable_tree(cfg)         # 1.8.0：快照与模板同步
++        profile["base_hash"] = sha256_file(target)
+         return target
+ 
+     def _save(self):
+@@ -2956,6 +3023,7 @@
+             # 模板框为空（新建或模板丢失）：按模型包目录名重新生成，不沿用旧机器文件名。
+             p["config"] = ""
+         try:
++            sync_profile_from_template(p)
+             target = self._sync_template(p)
+             if target is not None:
+                 self.config_var.set(str(target))

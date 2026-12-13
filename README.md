@@ -131,6 +131,10 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 > 用 terminal-init 轻量包时，多一步「引擎下载」→ 安装引擎（官方源，按显卡自动匹配）。
 > 所有附件**都不含模型权重**。详细步骤见包内 `首次使用说明.md`。
 
+> **合规提示（请先读）**：`portable-full` 内含 NVIDIA CUDA 运行库（`cublas64_13.dll` 等），
+> 其再分发受 **NVIDIA CUDA EULA** 限制；本仓库源码不包含这些文件。
+> 若你不接受该许可，请改用 `terminal-init` 或 `launcher-only`，引擎由 Strata 官方安装流程获取。
+
 ## 技术要点
 
 - **便携**：`profiles.json` / `settings.json` 只保存 BASE 内相对路径，目录改名、搬盘都不失效

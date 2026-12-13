@@ -10,6 +10,25 @@
 
 > 不是"起服务脚本"，而是把最容易出错的环节（下载、切分、路径、部件搭配）做成可点、可看、可复用的流程。
 
+## 为什么会有 StrataDeck
+
+想本地跑 Qwen4-35B-A3B？试了几个引擎嫌不够快？**Strata 支持 RTX 全系（sm_75 / 86 / 89 / 120）**。
+不想用体积大、功能少的官方桌面版？想装自定义第三方大模型？不想每换一个版本就把所有分片重下一遍？
+用轻量终端版又嫌命令和参数太多？
+
+这就是做这层壳的原因：**留下 Strata 终端的速度与自由，去掉命令行的坑。**
+
+- 官方模型**分段多线程下载 + 断点续传**，装完自动切分、生成模型包
+- 第三方 GGUF **贴个地址就能装**，自动识别分片与 mmproj
+- **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装
+- **16 项运行参数可视化**，改完即生效，不用记 flag
+- 多模型**混搭复用 n-gram / 视觉 / MTP**，省几十 GB 磁盘
+
+**实测（12 GB 显存 + 32 GB 内存，256K 上下文）**：
+Qwen4-35B **IQ4_XS 150 tok/s** · **IQ3_XXS 160 tok/s**，专家缓存命中 90%+。
+
+MIT 开源；轻量包 295 MB 起，**推荐直接下 full 全量包，解压即用**。
+
 ![模型下载](docs/screenshots/01-model-download.png)
 
 ---
@@ -86,7 +105,8 @@ Strata 的 Qwen4 模型由多个部件组成，本工具允许按部件自由组
 | 项 | 要求 |
 |---|---|
 系统 | Windows 10 / 11 x64 |
-显卡 | NVIDIA RTX（sm_75 / 86 / 89 / 120），CUDA 13 构建；需较新驱动 |
+显卡 | NVIDIA RTX 全系（sm_75 / 86 / 89 / 120），CUDA 13 构建；需较新驱动 |
+显存 | 12 GB 起可跑 256K（IQ4_XS 150 tok/s、IQ3_XXS 160 tok/s，实测 12G 显存 + 32G 内存） |
 磁盘 | 引擎约 1.3 GB；模型 20–80 GB（按量化与部件） |
 内存 | 建议 32 GB（MoE 模型的专家层会占用较多内存） |
 网络 | 安装引擎与模型时需要；之后可离线推理 |
@@ -95,20 +115,20 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 ## 下载与安装
 
-| 附件 | 大小 | 含引擎 / CUDA | 适合 |
+| 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-`StrataDeck-1.8.0-terminal-init-win64.zip` | ≈ 295 MB | ❌ / ❌ | **推荐**：合规、体积小；首次用「安装引擎」从官方获取 |
-`StrataDeck-1.8.0-portable-full-win64.zip` | ≈ 986 MB | ✅ / ✅ | 想解压即用；含 NVIDIA 运行库，需自行遵守 CUDA EULA |
-`StrataDeck-1.8.0-launcher-only.zip` | ≈ 29 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器 |
+[`StrataDeck-1.8.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-portable-full-win64.zip) | ≈ 986 MB | ✅ / ✅ | **推荐**：解压即用，引擎与运行时全带；含 NVIDIA 运行库，需遵守 CUDA EULA |
+[`StrataDeck-1.8.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-terminal-init-win64.zip) | ≈ 295 MB | ❌ / ❌ | 体积小、合规；首次用「安装引擎」从官方获取 |
+[`StrataDeck-1.8.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-launcher-only.zip) | ≈ 29 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器 |
 
-使用步骤（以 terminal-init 为例）：
+使用步骤（以 **full 全量包** 为例）：
 
 1. 解压到任意目录（建议非系统盘，预留 100 GB）
 2. 双击 `StrataDeck_Portable.exe`
-3. 「引擎下载」→ 安装引擎（官方源，按显卡自动匹配）
-4. 「模型下载」→ 选择模型与源 → 安装
-5. 「启动」→ 浏览器访问 `http://127.0.0.1:8080/v1`（OpenAI 兼容）或勾选自动打开
+3. 「模型下载」→ 选择模型与源 → 安装
+4. 「启动」→ 浏览器访问 `http://127.0.0.1:8080/v1`（OpenAI 兼容）或勾选自动打开
 
+> 用 terminal-init 轻量包时，多一步「引擎下载」→ 安装引擎（官方源，按显卡自动匹配）。
 > 所有附件**都不含模型权重**。详细步骤见包内 `首次使用说明.md`。
 
 ## 技术要点
@@ -236,20 +256,20 @@ Moving the folder loses the config | **Portable**: relative paths only; rename o
 
 ## Requirements
 
-Windows 10/11 x64 · NVIDIA RTX (sm_75/86/89/120) with recent drivers · ~1.3 GB for the engine ·
-20–80 GB for models · 32 GB RAM recommended. AMD / Apple Silicon / CPU-only are not supported by
-this CUDA build.
+Windows 10/11 x64 · NVIDIA RTX (sm_75/86/89/120) with recent drivers · 12 GB VRAM + 32 GB RAM is
+enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 GB for the engine ·
+20–80 GB for models. AMD / Apple Silicon / CPU-only are not supported by this CUDA build.
 
 ## Downloads
 
-| Asset | Size | Engine/CUDA | For |
+| Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-`StrataDeck-1.8.0-terminal-init-win64.zip` | ≈ 295 MB | no / no | **Recommended**: compliant and small; install the engine from the official source on first run |
-`StrataDeck-1.8.0-portable-full-win64.zip` | ≈ 986 MB | yes / yes | Unzip and run; bundles NVIDIA runtime, subject to the CUDA EULA |
-`StrataDeck-1.8.0-launcher-only.zip` | ≈ 29 MB | no / no | For users who already have Strata |
+[`StrataDeck-1.8.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-portable-full-win64.zip) | ≈ 986 MB | yes / yes | **Recommended**: unzip and run; bundles the engine and NVIDIA runtime (CUDA EULA applies) |
+[`StrataDeck-1.8.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-terminal-init-win64.zip) | ≈ 295 MB | no / no | Small and compliant; install the engine from the official source on first run |
+[`StrataDeck-1.8.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-launcher-only.zip) | ≈ 29 MB | no / no | For users who already have Strata |
 
-Quick start: unzip → run `StrataDeck_Portable.exe` → install the engine (terminal-init) or skip
-(full) → install a model → Start → open `http://127.0.0.1:8080/v1`.
+Quick start (full build): unzip → run `StrataDeck_Portable.exe` → install a model → Start →
+open `http://127.0.0.1:8080/v1`. With the terminal-init build, install the engine first.
 
 > No model weights are bundled in any asset.
 

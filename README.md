@@ -1,6 +1,21 @@
-# StrataDeck
+<p align="center">
+  <img src="docs/logo.png" width="112" alt="StrataDeck">
+</p>
 
-**中文** | [English](#english)
+<h1 align="center">StrataDeck</h1>
+
+<p align="center">把本地大模型从命令行里救出来 · 模型下载安装 / 引擎更新 / 参数调优 / 多模型混搭</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square" alt="platform">
+  <img src="https://img.shields.io/badge/version-1.8.0-2DD4BF?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/engine-q4__lite%200.1.77%20%C2%B7%20CUDA%2013-76B900?style=flat-square" alt="engine">
+  <img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square" alt="license">
+  <img src="https://img.shields.io/badge/models-not%20included-lightgrey?style=flat-square" alt="models">
+  <img src="https://img.shields.io/badge/telemetry-none-brightgreen?style=flat-square" alt="telemetry">
+</p>
+
+<p align="center"><b>中文</b> | <a href="#english">English</a></p>
 
 把 Strata 本地推理变成"点几下就能用"的 Windows 桌面工具。
 
@@ -190,6 +205,17 @@ profiles.json / settings.json  启动器配置（相对路径）
 - `portable-full` 附件含 NVIDIA CUDA 运行库（cublas 等），再分发受 **NVIDIA CUDA EULA** 限制；
   源码仓与 `terminal-init` 附件均不含这些文件
 
+## 致谢
+
+- **引擎与 Terminal**：[Strata](https://github.com/Niko1221/Strata)（MIT，© 2026 Niko1221 and the Strata contributors）
+- **模型**：Qwen 团队（Qwen4-35B-A3B）；量化：[Unsloth](https://huggingface.co/unsloth)
+- **界面库**：CustomTkinter（Tom Schimansky，CC0）；darkdetect（BSD-3）
+- **打包**：PyInstaller（GPL-2.0 + 例外条款）
+- **下载源**：HuggingFace、ModelScope
+- **开发工具**：WorkBuddy（AI 编码助手）、DeepSeek（模型辅助）
+
+> 以上仅作致谢，不构成代码作者身份；仓库 Contributors 仅统计真实提交者。
+
 ## 免责声明
 
 第三方启动器，与 Strata 官方无隶属关系。模型权重不随任何附件分发，使用者需遵守各模型许可。
@@ -298,6 +324,17 @@ python -m PyInstaller --noconfirm --clean StrataDeck.spec
 MIT for this launcher; Strata Terminal/engine is MIT (© 2026 Niko1221 and the Strata contributors);
 third-party notices in `THIRD_PARTY_NOTICES.md`. The `portable-full` asset contains NVIDIA CUDA
 runtime libraries whose redistribution is governed by the NVIDIA CUDA EULA.
+
+## Acknowledgements
+
+- **Engine & Terminal**: [Strata](https://github.com/Niko1221/Strata) — MIT, © 2026 Niko1221 and the Strata contributors
+- **Model**: Qwen team (Qwen4-35B-A3B); quantization by [Unsloth](https://huggingface.co/unsloth)
+- **UI**: CustomTkinter (Tom Schimansky, CC0); darkdetect (BSD-3)
+- **Packaging**: PyInstaller (GPL-2.0 with exception)
+- **Download sources**: HuggingFace, ModelScope
+- **Development tools**: WorkBuddy (AI coding assistant), DeepSeek (model assistance)
+
+> Acknowledged for transparency only; not authorship. The contributor list counts real commits.
 
 ## Disclaimer
 

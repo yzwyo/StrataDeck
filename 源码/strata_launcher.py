@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""StrataDeck 模型启动管理器 v1.8.0-portable（签名 yzwyo）
+"""StrataDeck 模型启动管理器 v1.8.2-portable（签名 yzwyo）
 
 功能：
   * 选择模型（profile）、指定路径、调整运行参数、一键启动/停止 Strata 服务；
@@ -46,7 +46,7 @@ def _app_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
-VERSION = "1.8.0-portable"
+VERSION = "1.8.2-portable"
 SIGNATURE = "yzwyo"
 REPO_URL = "https://github.com/yzwyo/StrataDeck"
 
@@ -351,7 +351,7 @@ PARAMS = [
     ("port",            "端口",            "服务监听端口",          "int",   None,                                      None,              "port"),
     ("prefill",         "预填充长度",      "prompt 预填 token 数",  "int",   None,                                      "--prefill",       None),
     ("max_context",     "最大上下文",      "上下文窗口上限（支持 128K/1M）", "int",   None,                                      "--max-context",   None),
-    ("spec",            "投机解码层数",    "0 或留空 = 关闭投机",   "int",   None,                                      "--spec",          None),
+    ("spec",            "DFlash2 草稿深度", "DFlash2 投机窗口（--spec）；留空或 0 自动用 6，推荐 6（MTP 模式无效）", "int", None, "--spec", None),
     ("vram_reserve_mib", "预留显存 MiB",   "留给其他程序的显存",    "int",   None,                                      "--vram-reserve-mib", None),
     ("resident_headroom", "RAM 余量 GiB",  "专家进内存的余量，越低越多（默认3最优）", "int", None,                    None,              None),
     ("kv_resident",     "KV 常驻",         "常驻 KV cache 层数",    "int",   None,                                      "--kv-resident",   None),
@@ -771,7 +771,7 @@ def kill_tree(pid) -> bool:
 
 
 #: ModelScope 只对浏览器 UA 正常响应（非浏览器 UA 会一直挂起），其余源沿用启动器标识
-UA_DEFAULT = "StrataDeck/1.8.0"
+UA_DEFAULT = "StrataDeck/1.8.2"
 UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
 
@@ -1260,6 +1260,43 @@ class LogTailer(threading.Thread):
 
 
 # ============================================================================
+# DFlash2 草稿器 .pack：本地发现（1.8.2）
+# ============================================================================
+def find_dflash2_pack(native: str = "", prefer: str = "") -> Path | None:
+    """在默认位置查找可用的 DFlash2 .pack（只查本地，不下载）。
+
+    顺序：<BASE>/runtime/models/dflash2，再是 native 模型文件向上第 2~4 层父目录下的 dflash2/。
+    prefer 为文件名前缀偏好（如 qwen4-35b-a3b）；找不到前缀匹配时退回任意含 dflash2 的 .pack。
+    """
+    cands: list[Path] = [BASE / "runtime" / "models" / "dflash2"]
+    try:
+        if native:
+            nat = Path(from_portable(str(native)))
+            for up in (2, 3, 4):
+                if len(nat.parents) > up:
+                    cands.append(nat.parents[up] / "dflash2")
+    except Exception:
+        pass
+    pref = (prefer or "").strip().lower()
+    for d in cands:
+        try:
+            if not d.is_dir():
+                continue
+            packs = sorted(p for p in d.glob("*.pack") if p.is_file())
+        except OSError:
+            continue
+        if not packs:
+            continue
+        if pref:
+            hit = [p for p in packs if p.name.lower().startswith(pref)]
+            if hit:
+                return hit[0]
+        hit = [p for p in packs if "dflash2" in p.name.lower()]
+        return (hit or packs)[0]
+    return None
+
+
+# ============================================================================
 # 生成运行配置
 # ============================================================================
 def build_run_config(profile: dict, engine_log: Path | None = None, cwd: Path | None = None) -> dict:
@@ -1348,6 +1385,18 @@ def build_run_config(profile: dict, engine_log: Path | None = None, cwd: Path | 
 
     drafting_mode = str(params.get("drafting", "off")).strip().lower()
     df2_pack = (paths.get("dflash2") or "").strip()
+    if drafting_mode == "dflash2" and not (df2_pack and Path(df2_pack).is_file()):
+        # 1.8.2：路径为空/失效时自动扫描默认位置（runtime/models/dflash2 等），不让用户手填失败
+        fam_hint = str(cfg.get("base_family") or cfg.get("model_name") or "").strip().lower()
+        prefer = "qwen4-35b-a3b" if ("qwen4" in fam_hint or not fam_hint) else ""
+        auto = find_dflash2_pack(paths.get("native", ""), prefer)
+        if auto is not None:
+            df2_pack = str(auto)
+            paths["dflash2"] = df2_pack
+            try:
+                profile.setdefault("paths", {})["dflash2"] = to_portable(df2_pack)
+            except Exception:
+                pass
     mtp_dir = (paths.get("mtp") or "").strip()
     if not mtp_dir:
         native_p = (paths.get("native") or "").strip()
@@ -1355,11 +1404,22 @@ def build_run_config(profile: dict, engine_log: Path | None = None, cwd: Path | 
     mtp_rt = Path(mtp_dir) if mtp_dir else None
     df2_ok = bool(df2_pack) and Path(df2_pack).is_file()
     if drafting_mode == "dflash2" and df2_ok:
+        # Terminal 0.2.34 的 qwen4_kind.draft_layer_off() 把 "mtp": false 或 qwen4_mtp_mode=="off" 当成
+        # 「关闭草稿器」，会把 DFlash2 参数整段剥掉退化成 plain；DFlash2 必须不带这三个键。
+        # 另外 server 的 Qwen4 专用 DFlash2 分支只在 args 带 --draft-model 时才走（--spec 6 / --draft-conf 0.35 /
+        # --draft-tap block-input）；旧代码把这些键写成 off/false 且不写 --draft-model，会被当成 custom pack 走 Flash-Next
+        # 通用分支（conf 0.8）或被剥掉。
         cfg.pop("qwen4_mtp", None)
-        cfg["qwen4_mtp_mode"] = "off"
-        cfg["mtp"] = False
+        cfg.pop("qwen4_mtp_mode", None)
+        cfg.pop("mtp", None)
         cfg["drafting"] = "dflash2"
         cfg["draft_model"] = df2_pack
+        set_flag(args, "--draft-model", df2_pack)
+        set_flag(args, "--draft-tap", "block-input")
+        # 「DFlash2 草稿深度」= params.spec：留空/0（或 <2）自动用 6；填有效数字（如 8）原样传给引擎 --spec。
+        dspec = str(params.get("spec", "")).strip()
+        dspec_val = str(int(dspec)) if dspec.isdigit() and int(dspec) >= 2 else "6"
+        set_flag(args, "--spec", dspec_val)
     elif drafting_mode == "off" or not mtp_rt or not mtp_ready(mtp_rt):
         cfg.pop("qwen4_mtp", None)
         cfg.pop("draft_model", None)
@@ -1883,6 +1943,10 @@ class StrataLauncher:
             else:
                 self._entry(row, var).pack(side="left", fill="x", expand=True)
             self._browse_btn(row, key=key).pack(side="left", padx=(8, 0))
+            if key == "dflash2":
+                self.dflash2_fetch_btn = self._ghost_btn(row, "获取 DFlash2", self._fetch_dflash2,
+                                                       width=96, height=34)
+                self.dflash2_fetch_btn.pack(side="left", padx=(6, 0))
         body.columnconfigure(1, weight=1)
 
         scan_row = ctk.CTkFrame(wrap, fg_color="transparent")
@@ -1892,6 +1956,33 @@ class StrataLauncher:
         self.scan_hint = ctk.CTkLabel(scan_row, text="", font=self.f_small, text_color=c["muted"], anchor="w")
         self.scan_hint.pack(side="left", fill="x", expand=True)
         self._ghost_btn(scan_row, "扫描 engram 表", self._refresh_engram_candidates, width=120, height=28).pack(side="right")
+
+    def _sync_drafter_fields(self):
+        """草稿器为 dflash2 时 MTP 草稿深度不参与启动（MTP 层不加载），输入框置灰提示；MTP/其它模式恢复可编辑，行为不变。
+        1.8.2：切到 dflash2 且 .pack 路径为空/不存在时，自动扫描默认位置（runtime\\models\\dflash2）填入。"""
+        ent = getattr(self, "mtp_spec_entry", None)
+        var = getattr(self, "param_vars", {}).get("drafting")
+        if ent is None or var is None:
+            return
+        try:
+            is_df2 = str(var.get() or "").strip().lower() == "dflash2"
+            if is_df2:
+                ent.configure(state="disabled", text_color=self.c["muted"])
+                pv = getattr(self, "path_vars", {}).get("dflash2")
+                if pv is not None:
+                    cur = (pv.get() or "").strip()
+                    cur_ok = bool(cur) and Path(from_portable(cur)).is_file()
+                    if not cur_ok:
+                        nat_v = getattr(self, "path_vars", {}).get("native")
+                        nat = (nat_v.get() or "").strip() if nat_v is not None else ""
+                        auto = find_dflash2_pack(nat, "qwen4-35b-a3b")
+                        if auto is not None:
+                            pv.set(str(auto))
+                            self._append(f"[DFlash2] 自动找到草稿器并填入路径：{auto}\n")
+            else:
+                ent.configure(state="normal", text_color=self.c["text"])
+        except Exception:
+            pass
 
     def _build_tab_params(self, parent):
         c = self.c
@@ -1927,7 +2018,10 @@ class StrataLauncher:
                                 dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
                                 dropdown_hover_color=c["btn_ghost_hover"]).pack(side="left", padx=(0, 8))
             else:
-                self._entry(row, var).pack(side="left", padx=(0, 8))
+                ent = self._entry(row, var)
+                ent.pack(side="left", padx=(0, 8))
+                if key == "mtp_spec":
+                    self.mtp_spec_entry = ent
             ctk.CTkLabel(row, text=hint, font=self.f_small, text_color=c["muted"]).pack(side="left")
 
         right = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
@@ -1948,6 +2042,8 @@ class StrataLauncher:
 
         grid.columnconfigure(0, weight=1)
         grid.columnconfigure(1, weight=1)
+        self._sync_drafter_fields()
+        self.param_vars["drafting"].trace_add("write", lambda *_: self._sync_drafter_fields())
 
     # ---------- 引擎下载页 ----------
     def _build_tab_engine(self, parent):
@@ -2423,6 +2519,7 @@ class StrataLauncher:
                 val = fmt_ctx(val)
             self.param_vars[k].set(str(val))
         self._refresh_engram_candidates()
+        self._sync_drafter_fields()
 
     def _collect(self) -> dict:
         if not self.profiles:
@@ -2519,6 +2616,117 @@ class StrataLauncher:
         if p:
             self.path_vars[key].set(p)
 
+    # ---------- DFlash2 草稿器：本地发现 / 自动获取（1.8.2） ----------
+    def _find_df2_for_profile(self, profile: dict) -> Path | None:
+        p = profile.get("paths", {}) if isinstance(profile, dict) else {}
+        return find_dflash2_pack(str(p.get("native") or ""), "qwen4-35b-a3b")
+
+    def _fetch_dflash2(self, confirm: bool = True):
+        """路径行「获取 DFlash2」按钮 / 启动缺 pack 时：本地有就直接填路径，没有则下载并打包。"""
+        if getattr(self, "_df2_fetching", False):
+            messagebox.showinfo("DFlash2", "DFlash2 草稿器正在获取中，进度见下方日志。")
+            return
+        profile = self._collect()
+        local = self._find_df2_for_profile(profile)
+        if local is not None:
+            self.path_vars["dflash2"].set(str(local))
+            profile.setdefault("paths", {})["dflash2"] = to_portable(str(local))
+            save_profiles(self.profiles)
+            self._append(f"[DFlash2] 已找到本地草稿器并填入路径：{local}\n")
+            if confirm:
+                messagebox.showinfo("DFlash2 已就绪",
+                                    f"已找到本地 DFlash2 草稿器并填入路径：\n{local}\n\n"
+                                    "在「运行参数」把草稿器选为 dflash2 即可使用。")
+            return
+        if confirm:
+            if not messagebox.askyesno(
+                    "获取 DFlash2 草稿器",
+                    "本地未找到 DFlash2 草稿器（.pack）。\n\n"
+                    "将从 Hugging Face（RadixArk/Qwen4-35B-A3B-Dflash2）下载约 0.8 GB，"
+                    "并在 runtime\\models\\dflash2 生成约 223 MB 的 .pack。\n"
+                    "耗时约数分钟到十几分钟，进度显示在下方日志。\n\n"
+                    "是否开始下载？"):
+                return
+        python = self._python_exe()
+        if python is None or not self._strata_py().is_file():
+            messagebox.showerror("错误", "未找到 Strata 命令行（strata.py / Python 环境）。\n请先安装 Strata Terminal。")
+            return
+        run_json = None
+        try:
+            cand = RUN_DIR / f"{self._safe(profile.get('name', ''))}.json"
+            if cand.is_file():
+                run_json = cand
+            else:
+                cfg = build_run_config(profile)
+                RUN_DIR.mkdir(exist_ok=True)
+                cand.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+                run_json = cand
+        except Exception as exc:
+            self._append(f"[DFlash2] 生成临时运行配置失败，将由 Terminal 自动识别已装模型：{exc}\n")
+        native_txt = str(profile.get("paths", {}).get("native") or "")
+        self._df2_fetching = True
+        btn = getattr(self, "dflash2_fetch_btn", None)
+        if btn is not None:
+            try:
+                btn.configure(state="disabled")
+            except Exception:
+                pass
+        self.log_q.put("\n=== 获取 DFlash2 草稿器（约 0.8 GB 下载 + 打包） ===\n")
+        self.status_var.set("正在获取 DFlash2 草稿器…（进度见日志）")
+        threading.Thread(target=self._dflash2_fetch_worker, args=(python, run_json, native_txt), daemon=True).start()
+
+    def _dflash2_fetch_worker(self, python: Path, run_json, native_txt: str):
+        try:
+            env = self._cli_env()
+            env["PYTHONPATH"] = str(self.strata_dir)
+            env["PYTHONUTF8"] = "1"
+            env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+            cmd = [str(python), str(self._strata_py()), "drafting", "fetch",
+                   "--mode", "dflash2", "--output", "human"]
+            if run_json is not None and Path(run_json).is_file():
+                cmd += ["--config", str(run_json)]
+            self.log_q.put("命令：" + " ".join(f'"{c}"' if " " in c else c for c in cmd) + "\n")
+            code = stream_cmd(cmd, self.strata_dir, on_line=lambda line: self.log_q.put(line),
+                              env=env, timeout=6 * 3600,
+                              on_proc=lambda p: setattr(self, "_df2_proc", p))
+            pack = find_dflash2_pack(native_txt, "qwen4-35b-a3b") or find_dflash2_pack("", "qwen4-35b-a3b")
+            if code == 0 and pack is not None:
+                self.log_q.put(("dflash2_done", {"ok": True, "pack": str(pack)}))
+            elif code != 0:
+                self.log_q.put(("dflash2_done", {"ok": False,
+                                                 "error": f"退出码 {code}；请检查网络/日志后重试（直连不通时已自动走 hf-mirror）"}))
+            else:
+                self.log_q.put(("dflash2_done", {"ok": False,
+                                                 "error": "命令结束但未在 runtime\\models\\dflash2 找到 .pack"}))
+        except Exception as exc:
+            self.log_q.put(("dflash2_done", {"ok": False, "error": str(exc)}))
+
+    def _finish_dflash2_fetch(self, info: dict):
+        self._df2_fetching = False
+        btn = getattr(self, "dflash2_fetch_btn", None)
+        if btn is not None:
+            try:
+                btn.configure(state="normal")
+            except Exception:
+                pass
+        if info.get("ok"):
+            pack = str(info.get("pack") or "")
+            self.path_vars["dflash2"].set(pack)
+            profile = self._collect()
+            profile.setdefault("paths", {})["dflash2"] = to_portable(pack)
+            save_profiles(self.profiles)
+            self.status_var.set("DFlash2 草稿器已就绪")
+            self._append(f"[DFlash2] 获取完成：{pack}\n"
+                         f"已填入「DFlash2 草稿器 .pack」路径；在「运行参数」选 dflash2 后启动即可。\n")
+            messagebox.showinfo("DFlash2 已就绪",
+                                f"DFlash2 草稿器已下载并打包：\n{pack}\n\n"
+                                "路径已填入；在「运行参数」选择 dflash2 后点启动即可。")
+        else:
+            err = str(info.get("error") or "未知错误")
+            self.status_var.set("DFlash2 获取失败")
+            self._append(f"[DFlash2] 获取失败：{err}\n")
+            messagebox.showerror("DFlash2 获取失败", f"获取 DFlash2 草稿器失败：\n{err}\n\n可查看日志，或稍后重试。")
+
     # ---------- 启动 / 停止 / 接管 ----------
     def _python_exe(self) -> Path | None:
         for cand in (self.strata_dir / "python" / "python.exe",
@@ -2585,15 +2793,38 @@ class StrataLauncher:
             messagebox.showerror("配置错误", f"生成配置失败：\n{e}")
             return
 
+        want_df2 = str(profile.get("params", {}).get("drafting", "")).strip().lower() == "dflash2"
+        if want_df2 and str(cfg.get("drafting") or "").strip().lower() == "dflash2":
+            dm = str(cfg.get("draft_model") or "").strip()
+            if dm and not (self.path_vars.get("dflash2").get() or "").strip():
+                self.path_vars["dflash2"].set(dm)
+                profile.setdefault("paths", {})["dflash2"] = to_portable(dm)
+                save_profiles(self.profiles)
+                self._append(f"[DFlash2] 自动找到草稿器并已填入路径：{dm}\n")
+
         if str(profile.get("params", {}).get("drafting", "")).strip().lower() == "mtp" and cfg.get("drafting") != "mtp":
             self._append(
                 "[警告] 当前 profile 选择 MTP，但没有找到可用的草稿层（mtp-rt/dense.bin 或 mtp-bf16/tensors）。\n"
                 "引擎会以 drafting=off 启动。请重新安装并启用 MTP，或把「MTP 草稿层目录」指向 mtp-rt。\n"
             )
-        if str(profile.get("params", {}).get("drafting", "")).strip().lower() == "dflash2" and cfg.get("drafting") != "dflash2":
+        if want_df2 and cfg.get("drafting") != "dflash2":
+            ans = messagebox.askyesnocancel(
+                "缺少 DFlash2 草稿器",
+                "当前配置选择了 DFlash2，但没有找到可用的 .pack。\n\n"
+                "「是」：现在自动获取 DFlash2 草稿器（约 0.8 GB 下载，完成后自动填入路径，再点启动）\n"
+                "「否」：本次按下述回退方式启动\n"
+                "「取消」：不启动\n\n"
+                f"预期位置：{BASE / 'runtime' / 'models' / 'dflash2'}（*.pack）\n"
+                "也可点路径页「DFlash2 草稿器 .pack」右侧的「获取 DFlash2」按钮。")
+            if ans is None:
+                return
+            if ans:
+                self._fetch_dflash2(confirm=False)
+                return
             self._append(
                 "[警告] 当前 profile 选择 DFlash2，但没有找到可用的 .pack。\n"
-                f"已按实际可用项启动：drafting={cfg.get('drafting')}。请把「DFlash2 草稿器 .pack」指向正确的 .pack 文件。\n"
+                f"已按实际可用项启动：drafting={cfg.get('drafting')}。请把「DFlash2 草稿器 .pack」指向正确的 .pack 文件，"
+                "或点该行右侧「获取 DFlash2」。\n"
             )
         if ("q8_0" in str(profile.get("params", {}).get("engram", "")).lower()
                 and "--ple-gguf" not in (cfg.get("args") or [])):
@@ -2915,6 +3146,8 @@ class StrataLauncher:
                             self.status_dot.configure(text_color=self.c["yellow"])
                         elif kind == "install_done":
                             self._finish_model_install(item[1], item[2])
+                        elif kind == "dflash2_done":
+                            self._finish_dflash2_fetch(item[1])
                         elif kind == "restart_after_update":
                             self._maybe_restart_after_update()
                         elif kind == "busy":
@@ -3501,7 +3734,7 @@ class StrataLauncher:
         last = ""
         for i in range(attempts):
             try:
-                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/1.8.0"})
+                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/1.8.2"})
                 with urllib.request.urlopen(req, timeout=12):
                     return True, ""
             except Exception as exc:
@@ -4588,7 +4821,7 @@ class StrataLauncher:
         last = None
         for attempt in range(4):
             try:
-                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/1.8.0"})
+                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/1.8.2"})
                 with urllib.request.urlopen(req, timeout=45) as resp:
                     return json.loads(resp.read().decode("utf-8"))
             except Exception as exc:
@@ -4806,7 +5039,7 @@ class StrataLauncher:
     def _quick_feed_reachable(self, timeout: float = 8) -> tuple[bool, str]:
         try:
             req = urllib.request.Request("https://github.com/Niko1221/Strata/releases/latest",
-                                         method="HEAD", headers={"User-Agent": "StrataDeck/1.8.0"})
+                                         method="HEAD", headers={"User-Agent": "StrataDeck/1.8.2"})
             with urllib.request.urlopen(req, timeout=timeout):
                 return True, ""
         except Exception as exc:
@@ -5376,7 +5609,7 @@ class StrataLauncher:
                 if repo.count("/") == 1:
                     api = f"{HF_ENDPOINT}/api/models/{repo}/tree/main?recursive=true"
                     try:
-                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/1.8.0"})
+                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/1.8.2"})
                         with urllib.request.urlopen(req, timeout=30) as resp:
                             tree = json.loads(resp.read().decode("utf-8"))
                         for item in tree:

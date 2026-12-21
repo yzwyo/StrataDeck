@@ -8,10 +8,11 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square" alt="platform">
-  <img src="https://img.shields.io/badge/version-1.8.1-2DD4BF?style=flat-square" alt="version">
-  <img src="https://img.shields.io/badge/engine-q4__lite%200.1.81%20%C2%B7%20CUDA%2013-76B900?style=flat-square" alt="engine">
+  <img src="https://img.shields.io/badge/version-1.8.2-2DD4BF?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/engine-q4__lite%200.1.84%20%C2%B7%20CUDA%2013-76B900?style=flat-square" alt="engine">
   <img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square" alt="license">
-  <img src="https://img.shields.io/badge/models-not%20included-lightgrey?style=flat-square" alt="models">
+  <img src="https://img.shields.io/badge/main%20model-not%20included-lightgrey?style=flat-square" alt="main model">
+  <img src="https://img.shields.io/badge/DFlash2%20drafter-bundled-2DD4BF?style=flat-square" alt="DFlash2 drafter">
   <img src="https://img.shields.io/badge/telemetry-none-brightgreen?style=flat-square" alt="telemetry">
 </p>
 
@@ -38,11 +39,12 @@
 - **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装
 - **16 项运行参数可视化**，改完即生效，不用记 flag
 - 多模型**混搭复用 n-gram / 视觉 / MTP**，省几十 GB 磁盘
+- **DFlash2 草稿器随包**（约 223 MB .pack）：路径页「获取 DFlash2」一键补齐，切到 dflash2 自动识别路径
 
 **实测（12 GB 显存 + 32 GB 内存，256K 上下文）**：
 Qwen4-35B **IQ4_XS 150 tok/s** · **IQ3_XXS 160 tok/s**，专家缓存命中 90%+。
 
-MIT 开源；轻量包 270 MB 起，**推荐直接下 full 全量包，解压即用**。
+MIT 开源；轻量包约 500 MB 起，**推荐直接下 full 全量包，解压即用**。
 
 ![模型下载](docs/screenshots/01-model-download.png)
 
@@ -66,6 +68,7 @@ MIT 开源；轻量包 270 MB 起，**推荐直接下 full 全量包，解压即
 - 三类下载源：HuggingFace 官方直链、HF 国内镜像、ModelScope，可随时切换
 - 大文件分片并行下载，实时进度与速度，支持暂停 / 继续 / 取消 / 清理
 - 完成后自动切分权重、生成模型包、构建 MTP 草稿层，无需再敲命令
+- 随包附带 DFlash2 草稿器（`runtime/models/dflash2`）；缺失时可在路径页一键「获取 DFlash2」自动下载/打包
 - 断点续传：中断后重新开始会复用已有分片
 
 ### 2. 第三方模型下载器
@@ -91,10 +94,13 @@ MIT 开源；轻量包 270 MB 起，**推荐直接下 full 全量包，解压即
 | 类别 | 可调项 |
 |---|---|
 容量 | 最大上下文（32K / 64K / 128K / 256K / 1M）、预填充长度、KV 常驻、显存预留、RAM 余量 |
-性能 | 专家缓存、KV 量化（int8）、投机解码层数、MTP 草稿深度、GPU 编号、多 GPU 询问 |
+性能 | 专家缓存、KV 量化（int8）、DFlash2 草稿深度（仅 DFlash2，留空/0 自动 6）、MTP 草稿深度（仅 MTP，推荐 3）、GPU 编号、多 GPU 询问 |
 行为 | 草稿器（MTP / DFlash2）、推理强度、思考模式、视觉开关、engram（内置 IQ4_NL / 高精度 Q8_0）、内存守卫 |
 
 保存后写入模板并同步 `profiles.json`（相对路径），下次启动直接复用；参数与模板不一致时会提示。
+
+- 草稿器选 `dflash2` 时「DFlash2 草稿深度」生效（即引擎 `--spec`，推荐 6，留空/0 自动用 6；置信度 `--draft-conf` 由服务端默认 0.35），「MTP 草稿深度」置灰忽略；选 `mtp`/`off` 时仍由「MTP 草稿深度」决定 `--spec`。
+- 路径为空或失效时，切到 `dflash2` / 启动会自动扫描 `runtime\models\dflash2\*.pack` 回填；缺失且本地没有时启动弹窗三选（现在自动获取 / 按 MTP 回退启动 / 取消），也可点路径行右侧「获取 DFlash2」。
 
 ### 5. 模型自由搭配（省空间的关键）
 
@@ -130,16 +136,18 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 ## 下载与安装
 
-> 当前版本 **v1.8.1（组件更新）**：升级 q4_lite 引擎 0.1.81、Control 0.1.82、Terminal 0.2.32，移除旧 0.1.77 引擎，full 包体由 986 MB 降到约 880 MB；启动器程序与 v1.8.0 相同。
-> 详见 [v1.8.1 发布说明](https://github.com/yzwyo/StrataDeck/releases/tag/v1.8.1)。
+> 当前版本 **v1.8.2**：启动器程序 1.8.2-portable（DFlash2 随包 + 一键获取/自动识别 + 缺 pack 提示）；组件 q4_lite 0.1.84 / Control 0.1.84 / Terminal 0.2.34。
+> **portable-full 与 terminal-init 随包附带 DFlash2 草稿器**（RadixArk/Qwen4-35B-A3B-Dflash2，Apache-2.0，约 223 MB，含 LICENSE/NOTICE）。
+> 详见 [v1.8.2 发布说明](https://github.com/yzwyo/StrataDeck/releases/tag/v1.8.2)。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-[`StrataDeck-1.8.1-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.1/StrataDeck-1.8.1-portable-full-win64.zip) | ≈ 880 MB | ✅ / ✅ | **推荐**：解压即用，引擎 0.1.81 与运行时全带；含 NVIDIA 运行库，需遵守 CUDA EULA |
-[`StrataDeck-1.8.1-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.1/StrataDeck-1.8.1-terminal-init-win64.zip) | ≈ 270 MB | ❌ / ❌ | 体积小、合规；含 Terminal 0.2.32 + Control 0.1.82，首次用「安装引擎」从官方获取引擎 |
-[`StrataDeck-1.8.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-launcher-only.zip) | ≈ 29 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（启动器程序与 1.8.1 相同，组件可在启动器内更新） |
+[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.1 GB | ✅ / ✅ | **推荐**：解压即用，引擎 0.1.84 + CUDA + DFlash2 草稿器；含 NVIDIA 运行库，需遵守 CUDA EULA |
+[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 500 MB | ❌ / ❌ | 体积小、合规；含 Terminal 0.2.34 + Control 0.1.84 + DFlash2 草稿器，首次用「安装引擎」从官方获取引擎 |
+[`StrataDeck-1.8.2-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-launcher-only.zip) | ≈ 19 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
+[`strata-deck-v1.8.2-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/strata-deck-v1.8.2-source.zip) | ≈ 1 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
 
-> `launcher-only` 与源码包仍为 v1.8.0 附件；引擎 / Control / Terminal 可通过启动器内的「更新」升到本版组件。
+> v1.8.1 及更早的附件仍保留在各自 Release；旧版启动器不含 DFlash2 参数与获取体验。
 
 使用步骤（以 **full 全量包** 为例）：
 
@@ -149,7 +157,7 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 4. 「启动」→ 浏览器访问 `http://127.0.0.1:8080/v1`（OpenAI 兼容）或勾选自动打开
 
 > 用 terminal-init 轻量包时，多一步「引擎下载」→ 安装引擎（官方源，按显卡自动匹配）。
-> 所有附件**都不含模型权重**。详细步骤见包内 `首次使用说明.md`。
+> 所有附件**都不含主模型权重**；`portable-full` 与 `terminal-init` 随包附带 DFlash2 草稿器（约 223 MB，Apache-2.0，见 `THIRD_PARTY_NOTICES.md`），`launcher-only` 与源码包不含。详细步骤见包内 `首次使用说明.md`。
 
 > **合规提示（请先读）**：`portable-full` 内含 NVIDIA CUDA 运行库（`cublas64_13.dll` 等），
 > 其再分发受 **NVIDIA CUDA EULA** 限制；本仓库源码不包含这些文件。
@@ -160,7 +168,8 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 - **便携**：`profiles.json` / `settings.json` 只保存 BASE 内相对路径，目录改名、搬盘都不失效
 - **配置双写**：`profiles.json` 为每套配置保存完整快照（`base` + `base_hash`）；
   模板被外部工具改动时自动吸收一次，平时以启动器配置为准，避免"保存后被旧模板覆盖"
-- **部件校验**：`pack / tokenizer / native / PLE / expert_profile / mtp` 分项存在性检查，缺失直接提示
+- **部件校验**：`pack / tokenizer / native / PLE / expert_profile / mtp / dflash2` 分项存在性检查，缺失直接提示
+- **DFlash2 草稿器**：自动发现 `runtime/models/dflash2/*.pack`；缺失可一键调用 Terminal `drafting fetch --mode dflash2`（默认走 hf-mirror）下载/打包并回填
 - **模板自愈**：模板丢失时可由 profile 快照重建，或按当前"模型包目录"重新生成
 - **栈**：Python + CustomTkinter（CC0）+ PyInstaller；单文件程序 `strata_launcher.py`
 
@@ -177,9 +186,10 @@ python -m PyInstaller --noconfirm --clean StrataDeck.spec
 
 ```text
 StrataDeck_Portable.exe    主程序
-runtime\components         引擎（q4_lite 0.1.81 cuda13）与 Control 0.1.82   ← 仅 full 含引擎
-runtime\strata             Strata Terminal（0.2.32，MIT）
-runtime\models             模型与模型包（安装后生成）
+runtime\components         引擎（q4_lite 0.1.84 cuda13）与 Control 0.1.84   ← 仅 full 含引擎
+runtime\strata             Strata Terminal（0.2.34，MIT）
+runtime\models\dflash2    随包 DFlash2 草稿器（.pack + draft_vocab.bin + LICENSE/NOTICE.md，Apache-2.0）
+runtime\models             模型与模型包（主模型安装后生成）
 profiles.json / settings.json  启动器配置（相对路径）
 源码\                      开发文档、版本索引、会话记录、历史 diff
 便携版说明.md / 首次使用说明.md
@@ -209,11 +219,14 @@ profiles.json / settings.json  启动器配置（相对路径）
 - 第三方依赖：见 `THIRD_PARTY_NOTICES.md`
 - `portable-full` 附件含 NVIDIA CUDA 运行库（cublas 等），再分发受 **NVIDIA CUDA EULA** 限制；
   源码仓与 `terminal-init` 附件均不含这些文件
+- `portable-full` 与 `terminal-init` 内附 DFlash2 草稿器 pack：RadixArk/Qwen4-35B-A3B-Dflash2，**Apache-2.0**；
+  `runtime/models/dflash2/` 随附 `LICENSE` 与 `NOTICE.md`，详见 `THIRD_PARTY_NOTICES.md`
 
 ## 致谢
 
 - **引擎与 Terminal**：[Strata](https://github.com/Niko1221/Strata)（MIT，© 2026 Niko1221 and the Strata contributors）
 - **模型**：Qwen 团队（Qwen4-35B-A3B）；量化：[Unsloth](https://huggingface.co/unsloth)
+- **DFlash2 草稿器**：[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)（Apache-2.0；随包附带 Apache-2.0 许可与 NOTICE）
 - **界面库**：CustomTkinter（Tom Schimansky，CC0）；darkdetect（BSD-3）
 - **打包**：PyInstaller（GPL-2.0 + 例外条款）
 - **下载源**：HuggingFace、ModelScope
@@ -223,7 +236,7 @@ profiles.json / settings.json  启动器配置（相对路径）
 
 ## 免责声明
 
-第三方启动器，与 Strata 官方无隶属关系。模型权重不随任何附件分发，使用者需遵守各模型许可。
+第三方启动器，与 Strata 官方无隶属关系。主模型权重不随任何附件分发，使用者需遵守各模型许可；随包附带的 DFlash2 草稿器按 Apache-2.0 分发（附 LICENSE/NOTICE）。
 
 ---
 
@@ -297,27 +310,24 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 
 ## Downloads
 
-> Current release **v1.8.1 (component update)**: q4_lite engine 0.1.81, Control 0.1.82, Terminal 0.2.32; the old 0.1.77 engine was removed, shrinking the full package from 986 MB to ≈ 880 MB. The launcher program itself is unchanged from v1.8.0.
+> Current release **v1.8.2**: launcher 1.8.2-portable (DFlash2 bundled + one-click fetch/auto-detect + missing-pack prompt); q4_lite engine 0.1.84, Control 0.1.84, Terminal 0.2.34. **portable-full and terminal-init bundle the DFlash2 drafter** (RadixArk/Qwen4-35B-A3B-Dflash2, Apache-2.0, ≈ 223 MB, with LICENSE/NOTICE).
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-[`StrataDeck-1.8.1-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.1/StrataDeck-1.8.1-portable-full-win64.zip) | ≈ 880 MB | yes / yes | **Recommended**: unzip and run; bundles engine 0.1.81 and NVIDIA runtime (CUDA EULA applies) |
-[`StrataDeck-1.8.1-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.1/StrataDeck-1.8.1-terminal-init-win64.zip) | ≈ 270 MB | no / no | Small and compliant; Terminal 0.2.32 + Control 0.1.82, install the engine from the official source on first run |
-[`StrataDeck-1.8.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.0/StrataDeck-1.8.0-launcher-only.zip) | ≈ 29 MB | no / no | For users who already have Strata (same launcher as 1.8.1; components can be updated in-app) |
+[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.1 GB | yes / yes | **Recommended**: unzip and run; bundles engine 0.1.84, NVIDIA runtime (CUDA EULA applies) and the DFlash2 drafter |
+[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 500 MB | no / no | Small and compliant; Terminal 0.2.34 + Control 0.1.84 + DFlash2 drafter, install the engine from the official source on first run |
+[`StrataDeck-1.8.2-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-launcher-only.zip) | ≈ 19 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
+[`strata-deck-v1.8.2-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/strata-deck-v1.8.2-source.zip) | ≈ 1 MB | no / no | Source only (no models, no DFlash2 pack) |
 
-> `launcher-only` and source packages remain v1.8.0 assets; engine / Control / Terminal can be updated to the 1.8.1 components from inside the launcher.
-
-Quick start (full build): unzip → run `StrataDeck_Portable.exe` → install a model → Start →
-open `http://127.0.0.1:8080/v1`. With the terminal-init build, install the engine first.
-
-> No model weights are bundled in any asset.
+> No main model weights are bundled. `portable-full` and `terminal-init` include the DFlash2 drafter pack (≈ 223 MB, Apache-2.0, see `THIRD_PARTY_NOTICES.md`); `launcher-only` and source do not.
 
 ## Technical notes
 
 - Portable: `profiles.json` / `settings.json` store only paths relative to BASE
 - Config mirroring: each profile keeps a full snapshot (`base` + `base_hash`); external template
   edits are absorbed once, otherwise the launcher config wins
-- Part validation: `pack / tokenizer / native / PLE / expert_profile / mtp` are checked individually
+- Part validation: `pack / tokenizer / native / PLE / expert_profile / mtp / dflash2` are checked individually
+- DFlash2 drafter: auto-discovers `runtime/models/dflash2/*.pack`; a missing pack can be fetched/packed via Terminal `drafting fetch --mode dflash2` from the path row button
 - Self-healing templates: a missing template can be rebuilt from the profile snapshot
 - Stack: Python + CustomTkinter (CC0) + PyInstaller; single-file program `strata_launcher.py`
 
@@ -338,6 +348,7 @@ runtime libraries whose redistribution is governed by the NVIDIA CUDA EULA.
 
 - **Engine & Terminal**: [Strata](https://github.com/Niko1221/Strata) — MIT, © 2026 Niko1221 and the Strata contributors
 - **Model**: Qwen team (Qwen4-35B-A3B); quantization by [Unsloth](https://huggingface.co/unsloth)
+- **DFlash2 drafter**: [RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (Apache-2.0; bundled with LICENSE and NOTICE)
 - **UI**: CustomTkinter (Tom Schimansky, CC0); darkdetect (BSD-3)
 - **Packaging**: PyInstaller (GPL-2.0 with exception)
 - **Download sources**: HuggingFace, ModelScope
@@ -347,5 +358,6 @@ runtime libraries whose redistribution is governed by the NVIDIA CUDA EULA.
 
 ## Disclaimer
 
-An independent third-party launcher, not affiliated with the Strata project. Model weights are not
-redistributed here; follow each model's license.
+An independent third-party launcher, not affiliated with the Strata project. Main model weights are not
+redistributed here; follow each model's license. The bundled DFlash2 drafter is distributed under Apache-2.0
+(LICENSE/NOTICE included).

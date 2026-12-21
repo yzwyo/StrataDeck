@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 8, 0, 0),
-    prodvers=(1, 8, 0, 0),
+    filevers=(1, 8, 2, 0),
+    prodvers=(1, 8, 2, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -13,13 +13,13 @@ VSVersionInfo(
     StringFileInfo([
       StringTable('040904B0', [
         StringStruct('CompanyName', 'yzwyo'),
-        StringStruct('FileDescription', 'Strata Model Launcher (signed yzwyo)'),
-        StringStruct('FileVersion', '1.8.0.0'),
-        StringStruct('InternalName', 'StrataLauncher'),
+        StringStruct('FileDescription', 'StrataDeck Model Launcher (signed yzwyo)'),
+        StringStruct('FileVersion', '1.8.2.0'),
+        StringStruct('InternalName', 'StrataDeck'),
         StringStruct('LegalCopyright', 'yzwyo'),
-        StringStruct('OriginalFilename', 'StrataLauncher.exe'),
-        StringStruct('ProductName', 'Strata Model Launcher'),
-        StringStruct('ProductVersion', '1.8.0.0'),
+        StringStruct('OriginalFilename', 'StrataDeck.exe'),
+        StringStruct('ProductName', 'StrataDeck Model Launcher'),
+        StringStruct('ProductVersion', '1.8.2.0'),
         StringStruct('Comments', 'Signature: yzwyo')
       ])
     ]),

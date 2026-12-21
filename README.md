@@ -142,8 +142,8 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.1 GB | ✅ / ✅ | **推荐**：解压即用，引擎 0.1.84 + CUDA + DFlash2 草稿器；含 NVIDIA 运行库，需遵守 CUDA EULA |
-[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 500 MB | ❌ / ❌ | 体积小、合规；含 Terminal 0.2.34 + Control 0.1.84 + DFlash2 草稿器，首次用「安装引擎」从官方获取引擎 |
+[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.0 GB | ✅ / ✅ | **推荐**：解压即用，引擎 0.1.84 + CUDA + DFlash2 草稿器；含 NVIDIA 运行库，需遵守 CUDA EULA |
+[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 470 MB | ❌ / ❌ | 体积小、合规；含 Terminal 0.2.34 + Control 0.1.84 + DFlash2 草稿器，首次用「安装引擎」从官方获取引擎 |
 [`StrataDeck-1.8.2-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-launcher-only.zip) | ≈ 19 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
 [`strata-deck-v1.8.2-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/strata-deck-v1.8.2-source.zip) | ≈ 1 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
 
@@ -314,8 +314,8 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.1 GB | yes / yes | **Recommended**: unzip and run; bundles engine 0.1.84, NVIDIA runtime (CUDA EULA applies) and the DFlash2 drafter |
-[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 500 MB | no / no | Small and compliant; Terminal 0.2.34 + Control 0.1.84 + DFlash2 drafter, install the engine from the official source on first run |
+[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.0 GB | yes / yes | **Recommended**: unzip and run; bundles engine 0.1.84, NVIDIA runtime (CUDA EULA applies) and the DFlash2 drafter |
+[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 470 MB | no / no | Small and compliant; Terminal 0.2.34 + Control 0.1.84 + DFlash2 drafter, install the engine from the official source on first run |
 [`StrataDeck-1.8.2-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-launcher-only.zip) | ≈ 19 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
 [`strata-deck-v1.8.2-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/strata-deck-v1.8.2-source.zip) | ≈ 1 MB | no / no | Source only (no models, no DFlash2 pack) |
 

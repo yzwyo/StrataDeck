@@ -28,9 +28,8 @@
 
 ## 为什么会有 StrataDeck
 
-想本地跑 Qwen4-35B-A3B？试了几个引擎嫌不够快？**Strata 支持 RTX 全系（sm_75 / 86 / 89 / 120）**。
-不想用体积大、功能少的官方桌面版？想装自定义第三方大模型？不想每换一个版本就把所有分片重下一遍？
-用轻量终端版又嫌命令和参数太多？
+想本地跑 Qwen4-35B-A3B（主打，实测 256K 下 160 tok/s）？也想试 Tencent Hy4.1-Flash、DeepSeek-V4.1-Flash-1214、Qwen3.6 / 3.8 主引擎，或装自定义第三方大模型？**Strata 支持 RTX 全系（sm_75 / 86 / 89 / 120）**，StrataDeck 为每个模型家族接好了官方专用引擎（q4_lite / hy4 / dsv41 / 主引擎）——多引擎并存、随选随切，参数表和路径页也跟着模型走。
+不想用体积大、功能少的官方桌面版？不想每换一个版本就把所有分片重下一遍？用轻量终端版又嫌命令和参数太多？
 
 这就是做这层壳的原因：**留下 Strata 终端的速度与自由，去掉命令行的坑。**
 
@@ -308,6 +307,11 @@ Moving the folder loses the config | **Portable**: relative paths only; rename o
 
    Download only shard 1 of a new model and reuse existing parts — saving tens of GB — and store
    each combination as its own template.
+
+**While Qwen4-35B-A3B is the flagship (measured 160 tok/s at 256K on a 12 GB card), StrataDeck is no
+longer Qwen4-only**: it ships official install entries and dedicated engines for Tencent Hy4.1-Flash,
+DeepSeek-V4.1-Flash-1214 and the main engine (Qwen3.6 / 3.8), plus third-party GGUF support — all
+shape engines coexist and switching models switches the engine, parameter menu and path fields with it.
 
 ## Requirements
 

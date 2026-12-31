@@ -28,14 +28,14 @@
 
 ## 为什么会有 StrataDeck
 
-想本地跑 Qwen4-35B-A3B（主打，实测 256K 下 160 tok/s）？也想试 Tencent Hy4.1-Flash、DeepSeek-V4.1-Flash-1214、Qwen3.6 / 3.8 主引擎，或装自定义第三方大模型？**Strata 支持 RTX 全系（sm_75 / 86 / 89 / 120）**，StrataDeck 为每个模型家族接好了官方专用引擎（q4_lite / hy4 / dsv41 / 主引擎）——多引擎并存、随选随切，参数表和路径页也跟着模型走。
+想本地跑 Qwen4-35B-A3B（主打，实测 256K 下 160 tok/s）？也想试 Tencent Hy4.1-Flash、DeepSeek-V4.1-Flash-1214、Qwen3.6 / 3.8 主引擎，或装自定义第三方大模型？**Strata 支持 RTX 全系（sm_75 / 86 / 89 / 120）、AMD 与 Intel 显卡**，StrataDeck 为每个模型家族接好了官方专用引擎（q4_lite / hy4 / dsv41 / 主引擎）——多引擎并存、随选随切，参数表和路径页也跟着模型走。注意：**随包引擎只有 CUDA 13 构建的 q4_lite**（portable-full），AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA 显卡请用 terminal-init 包，由官方安装流程自动匹配对应引擎。
 不想用体积大、功能少的官方桌面版？不想每换一个版本就把所有分片重下一遍？用轻量终端版又嫌命令和参数太多？
 
 这就是做这层壳的原因：**留下 Strata 终端的速度与自由，去掉命令行的坑。**
 
 - 官方模型**分段多线程下载 + 断点续传**，装完自动切分、生成模型包
 - 第三方 GGUF **贴个地址就能装**，自动识别分片与 mmproj
-- **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装；**多引擎并存**（q4_lite / hy4 / dsv41 / 主引擎各自独立安装，切换模型即切引擎）
+- **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装；**多引擎并存**（q4_lite / hy4 / dsv41 / 主引擎各自独立安装，切换模型即切引擎）；**环境修复**一键检测显卡重装对应引擎（NVIDIA 按驱动选 CUDA 13 / 12，AMD → HIP，Intel → SYCL）
 - **运行参数与路径按模型家族自动切换**（Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / 主引擎），只显示当前家族适用的参数，隐藏字段保留不丢
 - 多模型**混搭复用 n-gram / 视觉 / MTP**，省几十 GB 磁盘
 - **DFlash2 草稿器随包**（约 223 MB .pack）：路径页「获取 DFlash2」一键补齐，切到 dflash2 自动识别路径
@@ -140,8 +140,8 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.0 GB | ✅ / ✅ | **推荐**：解压即用，引擎 0.1.84 + CUDA + DFlash2 草稿器；含 NVIDIA 运行库，需遵守 CUDA EULA |
-[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 470 MB | ❌ / ❌ | 体积小、合规；含 Terminal 0.2.34 + Control 0.1.84 + DFlash2 草稿器，首次用「安装引擎」从官方获取引擎 |
+[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.0 GB | ✅ / ✅ | **推荐（仅 NVIDIA）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite**（驱动需支持 CUDA 13）+ DFlash2 草稿器；AMD / Intel / 老驱动 / 要用其他模型请选 terminal-init |
+[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 470 MB | ❌ / ❌ | **其他显卡（AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA）或其他模型家族（Hy4.1 / DeepSeek 等）选这个**：含 Terminal 0.2.34 + Control 0.1.84 + DFlash2 草稿器，首次用「安装引擎」自动检测显卡从官方获取对应版本 |
 [`StrataDeck-1.8.2-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-launcher-only.zip) | ≈ 19 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
 [`strata-deck-v1.8.2-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/strata-deck-v1.8.2-source.zip) | ≈ 1 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
 
@@ -331,8 +331,8 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.0 GB | yes / yes | **Recommended**: unzip and run; bundles engine 0.1.84, NVIDIA runtime (CUDA EULA applies) and the DFlash2 drafter |
-[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 470 MB | no / no | Small and compliant; Terminal 0.2.34 + Control 0.1.84 + DFlash2 drafter, install the engine from the official source on first run |
+[`StrataDeck-1.8.2-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-portable-full-win64.zip) | ≈ 1.0 GB | yes / yes | **Recommended (NVIDIA only)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite only** (driver must support CUDA 13) + DFlash2 drafter; AMD / Intel / older drivers / other model families → use terminal-init |
+[`StrataDeck-1.8.2-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-terminal-init-win64.zip) | ≈ 470 MB | no / no | **For other GPUs (AMD / Intel / NVIDIA without CUDA 13 drivers) and other model families (Hy4.1 / DeepSeek …)**: Terminal 0.2.34 + Control 0.1.84 + DFlash2 drafter; the first-run engine install auto-detects the GPU and fetches the matching build |
 [`StrataDeck-1.8.2-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/StrataDeck-1.8.2-launcher-only.zip) | ≈ 19 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
 [`strata-deck-v1.8.2-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v1.8.2/strata-deck-v1.8.2-source.zip) | ≈ 1 MB | no / no | Source only (no models, no DFlash2 pack) |
 
@@ -348,6 +348,7 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 - New-profile by family (v2.0.0): the New button asks the family first (Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / main engine); non-Qwen4 skeletons follow the official config structure (`component:` exe references); a missing engine only warns and does not block; startup validates required paths (main weights / pack / tokenizer) and file existence
 - Coexisting shape engines (v2.0.0): `q4_lite / hy4 / dsv41 / main` install independently under `runtime/components/shapes/<shape>/engine/<version>`
 - `user_args` sync (v2.0.0): launcher edits mirror the template's explicit `user_args` and companion config keys so serve does not revert them
+- GPU-aware engine install (v2.0.1): engine downloads pick the package by the detected GPU — NVIDIA by driver (CUDA 13 for ≥580, CUDA 12 for ≥525), AMD → HIP, Intel → SYCL; the "environment repair" button reinstalls installed engines after a GPU swap
 - DFlash2 drafter: auto-discovers `runtime/models/dflash2/*.pack`; a missing pack can be fetched/packed via Terminal `drafting fetch --mode dflash2` from the path row button
 - Self-healing templates: a missing template can be rebuilt from the profile snapshot
 - Stack: Python + CustomTkinter (CC0) + PyInstaller; single-file program `strata_launcher.py`

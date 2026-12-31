@@ -1,0 +1,41 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.5\源码\源码归档\strata_launcher_v1.7.4_20261211.py	2026-12-11 20:06:48.565243800 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.5\strata_launcher.py	2026-12-11 20:15:24.328996500 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.4-portable"
++VERSION = "1.7.5-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -5068,6 +5068,15 @@
+     def _official_model_worker(self, args: list, model_type: str, meta: dict, mode: str, env: dict):
+         cancel = threading.Event()
+         self._op_cancel = cancel
++        # .strata / 官方安装也要绑定“这次操作的目录”，取消才能删对地方
++        try:
++            _folder = self._official_folder(model_type, meta)
++            self._op_model_folder = _folder
++            if not getattr(self, "_cleanup_active", False):
++                # 外层已开跟踪就沿用它的令牌，避免取消与启动竞争时换掉 token
++                self._start_cleanup_tracking([_folder])
++        except Exception:
++            _folder = None
+         since = time.time() - 5
+         state = {"pct": -10}
+         engine_state = {"needed": False, "waits": 0, "prompted": False}
+@@ -5110,7 +5119,12 @@
+                     self.log_q.put(("models_status", f"{label}：已暂停"))
+                 else:
+                     self._restart = None
+-                    self.log_q.put(("models_status", f"{label}：已取消，已清除本次生成的文件"))
++                    if _folder is not None:
++                        try:
++                            self._finish_cancel(getattr(self, "_op_seq", 0), _folder)
++                        except Exception:
++                            pass
++                    self.log_q.put(("models_status", f"{label}：已取消，已删除本次下载的文件"))
+                 return
+             if code != 0:
+                 self.log_q.put(("pbar_stop", "model", 0.0))

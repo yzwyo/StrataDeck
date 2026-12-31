@@ -1,0 +1,80 @@
+--- strata_launcher.py.bak_before_mtp_folder_fix_20261210_165238	2026-12-10 00:51:05.231831100 +0800
++++ strata_launcher.py	2026-12-10 17:10:04.674142800 +0800
+@@ -2075,6 +2075,12 @@
+             messagebox.showerror("配置错误", f"生成配置失败：\n{e}")
+             return
+ 
++        if str(profile.get("params", {}).get("drafting", "")).strip().lower() == "mtp" and cfg.get("drafting") != "mtp":
++            self._append(
++                "[警告] 当前 profile 选择 MTP，但没有找到 mtp-rt/dense.bin。\n"
++                "引擎会以 drafting=off 启动。请重新安装并启用 MTP，或把「MTP 草稿层目录」指向 mtp-rt。\n"
++            )
++
+         RUN_DIR.mkdir(exist_ok=True)
+         LOG_DIR.mkdir(parents=True, exist_ok=True)
+         run_json = RUN_DIR / f"{self._safe(profile['name'])}.json"
+@@ -4131,6 +4137,14 @@
+             args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
+                     "--data-dir", str(root), "--models-dir", str(folder), "--source", "huggingface",
+                     "--yes", "--no-start", "--output", "human"]
++        # A download may defer MTP on purpose; an explicit install must ask for it,
++        # or setup sees the already-downloaded shards and leaves mtp-rt out.
++        try:
++            want_mtp = str(self.param_vars.get("drafting").get() or "").strip().lower() == "mtp"
++        except Exception:
++            want_mtp = False
++        if mode == "install" and meta["family"] == "qwen4-35b-a3b" and want_mtp:
++            args += ["--mtp", "on"]
+         env = self._cli_env()
+         if source == "hf-mirror":
+             # 官方 setup 支持 HF_ENDPOINT 镜像（#495）：下载地址改为国内镜像，文件校验仍按官方 SHA-256
+@@ -4674,7 +4688,14 @@
+             return
+         args = [str(python), str(self._setup_py()), "--family", family, "--model", model,
+                 "--gguf-dir", str(folder), "--custom-label", name,
++                "--prepared-beside-files",
+                 "--models-dir", str(folder.parent), "--yes", "--no-start", "--output", "human"]
++        try:
++            want_mtp = str(self.param_vars.get("drafting").get() or "").strip().lower() == "mtp"
++        except Exception:
++            want_mtp = False
++        if family == "qwen4-35b-a3b" and want_mtp:
++            args += ["--mtp", "on"]
+         self._set_busy(True, f"正在调用引擎安装 {name}…")
+         self.third_status_text = f"{name}：引擎安装处理中…"
+         self._update_model_status()
+@@ -4759,12 +4780,29 @@
+                 self.log_q.put(("models_status", f"{name} 安装完成，但缺少 run config，无法自动生成配置"))
+                 return
+             prof = profile_from_config(Path(cfg_path), name)
++            # Same display name for another model source must not replace the old profile:
++            # keep both, the new one gets " (2)", " (3)" ...
++            def _same_path(a, b):
++                return bool(a and b and os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b))))
++            existing = next((p for p in self.profiles if p.get("name") == prof["name"]), None)
++            if existing is not None:
++                old_native = (existing.get("paths") or {}).get("native", "")
++                new_native = (prof.get("paths") or {}).get("native", "")
++                if old_native and new_native and not _same_path(old_native, new_native):
++                    base = prof["name"]
++                    used = {str(p.get("name", "")) for p in self.profiles}
++                    n = 2
++                    while f"{base} ({n})" in used:
++                        n += 1
++                    prof["name"] = f"{base} ({n})"
++                    existing = None
+             replaced = False
+-            for i, p in enumerate(self.profiles):
+-                if p.get("name") == prof["name"]:
+-                    self.profiles[i] = prof
+-                    replaced = True
+-                    break
++            if existing is not None:
++                for i, p in enumerate(self.profiles):
++                    if p is existing:
++                        self.profiles[i] = prof
++                        replaced = True
++                        break
+             if not replaced:
+                 self.profiles.append(prof)
+             save_profiles(self.profiles)

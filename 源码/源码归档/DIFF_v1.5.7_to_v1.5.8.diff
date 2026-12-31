@@ -1,0 +1,48 @@
+--- strata_launcher_v1.5.7.py
++++ strata_launcher_v1.5.8.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.7"
++VERSION = "1.5.8"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -4607,6 +4607,18 @@
+         self.third_folder_var.set(str(folder))
+         self._install_third_party()
+ 
++    def _infer_third_party_family_model(self, name: str, folder: Path):
++        """从文件名/文件夹推断 setup.py 需要的 family/model；Qwen4 先支持。"""
++        text = (name + " " + folder.name + " " + str(folder)).lower()
++        if "qwen4-35b-a3b" not in text:
++            return "", ""
++        import re
++        m = re.search(r"(UD-[A-Za-z0-9_]+|Q[0-9]_K_[A-Za-z0-9_]+|Q[0-9]_[A-Za-z0-9_]+|GSQ-[A-Za-z0-9_]+|Compact|Balanced|Ultra)", name, re.I)
++        if not m:
++            m = re.search(r"(UD-[A-Za-z0-9_]+|Q[0-9]_K_[A-Za-z0-9_]+|Q[0-9]_[A-Za-z0-9_]+|GSQ-[A-Za-z0-9_]+|Compact|Balanced|Ultra)", folder.name, re.I)
++        model = m.group(1) if m else ""
++        return ("qwen4-35b-a3b", model)
++
+     def _install_third_party(self, confirmed: bool = False):
+         if self.busy:
+             return
+@@ -4635,7 +4647,16 @@
+             if not ok:
+                 return
+         self._start_cleanup_tracking([], [folder.parent.parent / "packs", self.strata_dir])
+-        args = [str(python), str(self._setup_py()), "--gguf-dir", str(folder), "--custom-label", name,
++        family, model = self._infer_third_party_family_model(name, folder)
++        if not family or not model:
++            messagebox.showerror(
++                "无法识别模型",
++                f"无法从文件名/目录推断官方 --family/--model：\n{name}\n\n"
++                f"当前自动识别支持 Qwen4-35B-A3B 的 GGUF 分片；\n"
++                f"请把文件名改成包含 UD-IQ3_XXS / UD-Q4_K_XL 等构建名的形式。")
++            return
++        args = [str(python), str(self._setup_py()), "--family", family, "--model", model,
++                "--gguf-dir", str(folder), "--custom-label", name,
+                 "--models-dir", str(folder.parent), "--yes", "--no-start", "--output", "human"]
+         self._set_busy(True, f"正在调用引擎安装 {name}…")
+         self.third_status_text = f"{name}：引擎安装处理中…"

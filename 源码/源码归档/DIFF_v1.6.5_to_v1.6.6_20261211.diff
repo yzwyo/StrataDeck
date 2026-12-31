@@ -1,0 +1,105 @@
+--- E:\test\备份\StrataLauncher_Portable_FullStrata_v1.6.5_before_uipolish_20261211_0225\strata_launcher.py	2026-12-11 01:53:05.789082100 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.5\strata_launcher.py	2026-12-11 02:29:10.723133600 +0800
+@@ -1,5 +1,5 @@
+ # -*- coding: utf-8 -*-
+-"""Strata 模型启动管理器 v1.3.0（签名 yzwy）
++"""Strata 模型启动管理器 v1.6.6-portable（签名 yzwyo）
+ 
+ 功能：
+   * 选择模型（profile）、指定路径、调整运行参数、一键启动/停止 Strata 服务；
+@@ -39,8 +39,9 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.6.5-portable"
+-SIGNATURE = "yzwy"
++VERSION = "1.6.6-portable"
++SIGNATURE = "yzwyo"
++REPO_URL = "https://github.com/yzwyo"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+ DEFAULT_COMPONENTS_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata" / "components"
+@@ -1371,14 +1372,14 @@
+         c = self.c
+         ctk.set_appearance_mode(self.mode)
+         self.root.title(f"Strata 模型启动管理器 v{VERSION} · {SIGNATURE}")
+-        self.root.geometry("1060x980")
+-        self.root.minsize(940, 840)
++        self.root.geometry("1120x920")
++        self.root.minsize(1120, 860)
+         self.root.configure(fg_color=c["bg"])
+ 
+         header = ctk.CTkFrame(self.root, fg_color=c["card"], corner_radius=14)
+         header.pack(fill="x", padx=18, pady=(18, 8))
+         head_in = ctk.CTkFrame(header, fg_color="transparent")
+-        head_in.pack(fill="x", padx=18, pady=14)
++        head_in.pack(fill="x", padx=10, pady=14)
+ 
+         title_box = ctk.CTkFrame(head_in, fg_color="transparent")
+         title_box.pack(side="left", anchor="w")
+@@ -1391,25 +1392,25 @@
+         ctrl.pack(side="right", anchor="e")
+         ctk.CTkLabel(ctrl, text="模型", font=self.f_label, text_color=c["muted"]).pack(side="left", padx=(0, 8))
+         self.profile_cb = ctk.CTkOptionMenu(
+-            ctrl, values=[""], width=200, height=34, corner_radius=8,
++            ctrl, values=[""], width=186, height=34, corner_radius=8,
+             font=self.f_label, fg_color=c["field"], button_color=c["accent"],
+             button_hover_color=c["accent_hover"], text_color=c["text"],
+             command=lambda _: self._load_selected(),
+         )
+         self.profile_cb.pack(side="left", padx=(0, 10))
+-        ctk.CTkButton(ctrl, text="新建", width=62, height=34, corner_radius=8,
++        ctk.CTkButton(ctrl, text="新建", width=58, height=34, corner_radius=8,
+                       fg_color=c["btn_ghost"], hover_color=c["btn_ghost_hover"], text_color=c["text"],
+                       font=self.f_small, command=self._new_profile).pack(side="left", padx=3)
+-        ctk.CTkButton(ctrl, text="删除", width=62, height=34, corner_radius=8,
++        ctk.CTkButton(ctrl, text="删除", width=58, height=34, corner_radius=8,
+                       fg_color=c["btn_ghost"], hover_color=c["btn_ghost_hover"], text_color=c["text"],
+                       font=self.f_small, command=self._del_profile).pack(side="left", padx=3)
+-        ctk.CTkButton(ctrl, text="保存配置", width=82, height=34, corner_radius=8,
++        ctk.CTkButton(ctrl, text="保存配置", width=78, height=34, corner_radius=8,
+                       fg_color=c["accent"], hover_color=c["accent_hover"], text_color="#ffffff",
+-                      font=self.f_small, command=self._save).pack(side="left", padx=(3, 10))
++                      font=self.f_small, command=self._save).pack(side="left", padx=(3, 6))
+         ctk.CTkCheckBox(ctrl, text="启动后打开浏览器", variable=self.open_browser,
+                         font=self.f_small, text_color=c["text"], fg_color=c["accent"],
+                         hover_color=c["accent_hover"], border_color=c["border"],
+-                        checkbox_width=20, checkbox_height=20).pack(side="left", padx=(6, 0))
++                        checkbox_width=20, checkbox_height=20).pack(side="left", padx=(4, 0))
+ 
+         self.tabview = ctk.CTkTabview(
+             self.root, fg_color=c["card"], corner_radius=14,
+@@ -1441,12 +1442,16 @@
+                                       state="disabled")
+         self.stop_btn.pack(side="left", padx=(0, 14))
+ 
+-        self.status_dot = ctk.CTkLabel(foot_in, text="●",
+-                                       font=ctk.CTkFont(family="Microsoft YaHei UI", size=16),
++        # 状态区固定与按钮同高，避免 ● 和“就绪”相对 42px 按钮出现基线偏移。
++        status_box = ctk.CTkFrame(foot_in, fg_color="transparent", width=110, height=42)
++        status_box.pack(side="left")
++        status_box.pack_propagate(False)
++        self.status_dot = ctk.CTkLabel(status_box, text="●",
++                                       font=ctk.CTkFont(family="Microsoft YaHei UI", size=14),
+                                        text_color=c["muted"])
+         self.status_dot.pack(side="left")
+         self.status_var = tk.StringVar(value="就绪")
+-        ctk.CTkLabel(foot_in, textvariable=self.status_var, font=self.f_label,
++        ctk.CTkLabel(status_box, textvariable=self.status_var, font=self.f_label,
+                      text_color=c["muted"]).pack(side="left", padx=(6, 0))
+         self.footer_cancel_btn = ctk.CTkButton(foot_in, text="取消下载/安装", width=124, height=30,
+                                                corner_radius=8, fg_color=c["red"], hover_color=c["red_hover"],
+@@ -1476,9 +1481,12 @@
+         self.log_box = ctk.CTkTextbox(footer, height=180, fg_color=c["log_bg"], text_color=c["log_text"],
+                                       corner_radius=10, border_width=1, border_color=c["log_border"],
+                                       font=self.f_mono, wrap="none")
+-        self.log_box.pack(fill="x", padx=16, pady=(0, 14))
++        self.log_box.pack(fill="x", padx=16, pady=(0, 6))
+         self.log_box.configure(state="disabled")
+ 
++        ctk.CTkLabel(footer, text=REPO_URL, font=self.f_small,
++                     text_color=c["muted"], anchor="center").pack(anchor="center", pady=(0, 12))
++
+     def _entry(self, master, var, placeholder=""):
+         c = self.c
+         return ctk.CTkEntry(master, textvariable=var, height=34, corner_radius=8,

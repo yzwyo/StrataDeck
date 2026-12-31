@@ -537,6 +537,60 @@ PATH_SETS = {"qwen4": PATHS, "hy4": PATHS_HY4, "dsv41": PATHS_DSV41, "main": PAT
 def family_path_defs(family: str) -> list:
     return PATH_SETS.get(family or "qwen4", PATHS)
 
+
+def detect_gpu_env() -> dict:
+    """2.0.1：检测当前显卡环境，决定下载哪个引擎包。
+
+    NVIDIA：nvidia-smi 取显卡名/驱动/compute cap；驱动 >=580 才能跑 CUDA 13 运行库，
+    否则选 cuda12 包（驱动 >=525）。检测不到 nvidia-smi 时按 WMI 显卡名判断 AMD（hip）/Intel（sycl）。
+    返回 {"vendor", "name", "driver", "backend", "variant"}；完全识别不出时 backend 为空（回落默认）。
+    """
+    env = {"vendor": "", "name": "", "driver": "", "backend": "", "variant": ""}
+    import shutil as _shutil
+    smi = _shutil.which("nvidia-smi")
+    if not smi and Path("C:/Windows/System32/nvidia-smi.exe").is_file():
+        smi = "C:/Windows/System32/nvidia-smi.exe"
+    if smi:
+        try:
+            out = subprocess.run([str(smi), "--query-gpu=name,driver_version,compute_cap",
+                                  "--format=csv,noheader"], capture_output=True, text=True,
+                                 errors="replace", timeout=15)
+            line = (out.stdout or "").strip().splitlines()[0] if (out.stdout or "").strip() else ""
+            parts = [x.strip() for x in line.split(",")]
+            if len(parts) >= 2 and parts[0]:
+                env["vendor"] = "nvidia"
+                env["backend"] = "cuda"
+                env["name"] = parts[0]
+                env["driver"] = parts[1] if len(parts) > 1 else ""
+                try:
+                    major = int(str(env["driver"]).split(".")[0])
+                except ValueError:
+                    major = 0
+                env["variant"] = "cuda13" if major >= 580 else ("cuda12" if major >= 525 else "")
+                if len(parts) > 2:
+                    env["sm"] = "sm_" + parts[2].replace(".", "_")
+                return env
+        except (OSError, subprocess.SubprocessError, IndexError):
+            pass
+    # 回落：WMI 读显卡名（经 Get-CimInstance）
+    ps_cmd = "(Get-CimInstance Win32_VideoController | Select-Object -First 1).Name"
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd],
+                             capture_output=True, text=True, errors="replace", timeout=20)
+        name = (out.stdout or "").strip()
+        low = name.lower()
+        if name:
+            env["name"] = name
+            if "radeon" in low or "amd" in low:
+                env["vendor"] = "amd"; env["backend"] = "hip"
+            elif "arc" in low or ("intel" in low and ("iris" in low or "graphics" in low)):
+                env["vendor"] = "intel"; env["backend"] = "sycl"
+            elif "nvidia" in low or "geforce" in low:
+                env["vendor"] = "nvidia"; env["backend"] = "cuda"; env["variant"] = "cuda13"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return env
+
 #: 旧机器遗留的 engram 目录；便携版实际扫描 models_root（见 scan_engram_candidates）
 ENGRAM_SCAN_ROOTS = [
     Path(r"E:\huggingface\hub"),
@@ -671,7 +725,7 @@ QWEN4_BASE_MODELS = [
 
 DEFAULT_PROFILES = [
     {
-        "name": "AD-IQ4_XS (Uncensored)",
+        "name": "AD-IQ4_XS (Uncensored)（示例）",
         "config": r"E:\Strata\terminal\strata-qwen4-35b-a3b-custom-ad-iq4-xs.json",
         "paths": {
             "pack": r"E:\Strata-data\packs\qwen4-35b-a3b-custom-ad-iq4-xs",
@@ -686,7 +740,7 @@ DEFAULT_PROFILES = [
         "params": dict(_BASE_PARAMS),
     },
     {
-        "name": "UD-IQ4_XS",
+        "name": "UD-IQ4_XS（示例）",
         "config": r"E:\Strata\terminal\strata-qwen4-35b-a3b-ud-iq4_xs.json",
         "paths": {
             "pack": r"E:\Strata-data\packs\qwen4-35b-a3b-ud-iq4_xs",
@@ -2532,7 +2586,11 @@ class StrataLauncher:
                                                   fg_color=c["red"], hover_color=c["red_hover"],
                                                   text_color="#ffffff", font=self.f_small,
                                                   command=self._uninstall_selected_components, state="disabled")
-        self.engine_uninstall_btn.pack(side="left")
+        self.engine_uninstall_btn.pack(side="left", padx=(0, 8))
+        # 环境修复（换显卡后重装引擎）：与检查更新/更新安装/卸载同一行
+        ctk.CTkButton(btns, text="环境修复（换显卡后重装引擎）", width=200, height=34, corner_radius=8,
+                      fg_color=c["btn_ghost"], hover_color=c["btn_ghost_hover"], text_color=c["text"],
+                      font=self.f_small, command=self._env_repair).pack(side="left")
 
         ctk.CTkLabel(wrap, text="Strata 安装（程序）", font=self.f_label,
                      text_color=c["accent"], anchor="w").pack(anchor="w", pady=(4, 6))
@@ -3025,10 +3083,10 @@ class StrataLauncher:
 
     def _ask_new_family(self):
         """2.0.1：「新建」先选模型家族。返回 family（qwen4/hy4/dsv41/main）或 None（取消）。"""
-        dlg = ctk.CTkToplevel(self)
+        dlg = ctk.CTkToplevel(self.root)
         dlg.title("新建模型配置")
         dlg.geometry("460x250")
-        dlg.transient(self)
+        dlg.transient(self.root)
         dlg.grab_set()
         dlg.attributes("-topmost", True)
         c = self.c
@@ -3056,7 +3114,7 @@ class StrataLauncher:
                       hover_color=c["btn_ghost_hover"], text_color=c["muted"],
                       command=dlg.destroy).pack(pady=8)
         dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
-        self.wait_window(dlg)
+        self.root.wait_window(dlg)
         return chosen["family"]
 
     def _unique_profile_name(self, base: str) -> str:
@@ -4146,14 +4204,74 @@ class StrataLauncher:
         self._restart = None
         threading.Thread(target=self._selected_update_worker, args=(was_running, sel), daemon=True).start()
 
+    def _env_repair(self):
+        """2.0.1：环境修复——换显卡/驱动后按实测显卡重装对应版本引擎。
+
+        检测显卡（NVIDIA 按驱动选 cuda13/cuda12，AMD -> hip，Intel -> sycl），确认后重装：
+        q4_lite（必装）、已安装的 hy4 / dsv41、已安装的主引擎。不影响模型文件。
+        """
+        if self.busy:
+            messagebox.showinfo("提示", "有任务进行中，请等它完成后再执行环境修复。")
+            return
+        env = self._effective_gpu_env(refresh=True)
+        vendor = env.get("vendor") or "未知"
+        pretty = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel"}.get(vendor, vendor)
+        variant_txt = {"cuda13": "CUDA 13", "cuda12": "CUDA 12"}.get(env.get("variant") or "", env.get("variant") or "默认")
+        backend_txt = {"cuda": "CUDA (NVIDIA)", "hip": "HIP (AMD)", "sycl": "SYCL (Intel)", "metal": "Metal"}.get(
+            env.get("backend") or "", env.get("backend") or "默认")
+        targets = ["q4_lite（Qwen4 专用，必装）"]
+        for key, fam in (("hy4", "hy4-flash"), ("dsv41", "deepseek41")):
+            if self._shape_engine_ready(fam):
+                targets.append(key + "（已安装，将按新环境重装）")
+        if self._main_engine_ready():
+            targets.append("主引擎（已安装，将按新环境重装）")
+        msg = (f"检测结果：{env.get('name') or '未知显卡'}\n"
+               f"厂商：{pretty}    驱动：{env.get('driver') or '未知'}\n"
+               f"将使用引擎：{backend_txt}" + (f" / {variant_txt}" if variant_txt else "") + "\n\n"
+               + "\n".join("· " + t for t in targets) + "\n\n"
+               "模型文件不受影响；确认后从官方 feed 下载对应版本并安装（约 0.5-1.5 GB）。\n"
+               "未安装的 hy4 / dsv41 不会被自动下载。")
+        if not messagebox.askyesno("环境修复", msg):
+            return
+        self._set_busy(True, "正在按新显卡环境重装引擎…")
+        self._restart = None
+        threading.Thread(target=self._env_repair_worker, args=(env,), daemon=True).start()
+
+    def _env_repair_worker(self, env: dict):
+        ok = True
+        try:
+            self.log_q.put("\n=== 环境修复：按实测显卡重装引擎 ===\n")
+            self.log_q.put(f"显卡：{env.get('name') or '未知'} -> backend={env.get('backend') or 'cuda'} variant={env.get('variant') or '默认'}\n")
+            for shape, fam in (("q4_lite", "qwen4-35b-a3b"), ("hy4", "hy4-flash"), ("dsv41", "deepseek41")):
+                if shape != "q4_lite" and not self._shape_engine_ready(fam):
+                    continue                       # 只重装已装过的 shape 引擎
+                self.log_q.put(f"\n--- 重装 {shape} ---\n")
+                code = self._install_shape_in_worker(shape, threading.Event())
+                if code != 0:
+                    ok = False
+                    self.log_q.put(("engine_status", f"{shape} 重装失败（退出码 {code}）"))
+            if self._main_engine_ready():
+                self.log_q.put("\n--- 重装主引擎 ---\n")
+                # _download_engine_worker 是独立 worker（失败只记日志、无返回值），成败看日志
+                self._download_engine_worker("engine", "main")
+        except Exception as e:                     # noqa: BLE001
+            ok = False
+            self.log_q.put(f"[环境修复] 出错：{e}\n")
+        finally:
+            self.log_q.put("\n=== 环境修复完成 ===\n" if ok else "\n=== 环境修复完成（有失败项，见日志）===\n")
+            self.log_q.put(("engine_status", "环境修复完成" if ok else "环境修复完成（有失败项）"))
+            self._set_busy(False, "")
+
     def _install_shape_in_worker(self, shape: str, cancel: threading.Event) -> int:
         """在“更新/安装选中项”线程里同步安装一个 shape 引擎（q4_lite / hy4 / dsv41），供单选和混选共用。"""
         feed = self._fetch_feed()
         node = feed.get("shape_engines") or {}
         shapes = node.get("packages") if isinstance(node, dict) else node
-        backend = self.engine_reported.get("backend") or "cuda"
-        variant = self.engine_reported.get("variant") or ""
-        entry = self._pick_feed_entry([e for e in (shapes or []) if e.get("shape") == shape], backend, variant)
+        env = self._effective_gpu_env()
+        backend = env.get("backend") or "cuda"
+        variant = env.get("variant") or ""
+        self.log_q.put(f"[{shape}] 显卡环境：{env.get('name') or '未知'} -> backend={backend} variant={variant or '默认'}\n")
+        entry = self._pick_feed_entry_for_env([e for e in (shapes or []) if e.get("shape") == shape], env)
         if not entry:
             self.log_q.put(("engine_status", f"官方 feed 中没有匹配的 {shape} 包"))
             return 1
@@ -5333,17 +5451,19 @@ class StrataLauncher:
 
             entries = packages(feed.get("engine"))
             shapes = packages(feed.get("shape_engines"))
-            backend = self.engine_reported.get("backend") or "cuda"
-            variant = self.engine_reported.get("variant") or ""
+            env = self._effective_gpu_env()
+            backend = env.get("backend") or "cuda"
+            variant = env.get("variant") or ""
+            self.log_q.put(f"显卡环境：{env.get('name') or '未知'} -> backend={backend} variant={variant or '默认'}\n")
             shape = ((self.engine_reported.get("family") or "").replace("shape:", "")) or "q4_lite"
             picks = []
             shape_labels = {"q4_lite": "q4_lite（Qwen4 专用）", "hy4": "hy4（Hy4.1-Flash 专用）", "dsv41": "dsv41（DeepSeek-V4.1 专用）"}
             if main_only:
-                main = self._pick_feed_entry(entries, backend, variant)
+                main = self._pick_feed_entry_for_env(entries, env)
                 if main:
                     picks.append(("主引擎", main))
             else:
-                shp = self._pick_feed_entry([e for e in shapes if e.get("shape") == key], backend, variant)
+                shp = self._pick_feed_entry_for_env([e for e in shapes if e.get("shape") == key], env)
                 if shp:
                     picks.append((shape_labels.get(key, key), shp))
             if not picks:
@@ -5477,6 +5597,45 @@ class StrataLauncher:
                     break
         row.sort(key=lambda e: version_key(e.get("version", "0")), reverse=True)
         return row[0] if row else None
+
+    def _pick_feed_entry_for_env(self, entries: list, env: dict) -> dict | None:
+        """2.0.1：按 detect_gpu_env() 的实测环境选包——NVIDIA 按驱动选 cuda13/cuda12，
+        AMD -> hip，Intel -> sycl；与 _pick_feed_entry 不同，不强制偏向 cuda13。"""
+        backend = (env or {}).get("backend") or "cuda"
+        variant = (env or {}).get("variant") or ""
+        row = [e for e in entries if str(e.get("platform", "")).startswith("windows-x86_64")]
+        if not row:
+            return None
+        same = [e for e in row if e.get("backend") == backend]
+        if same:
+            row = same
+        if variant:
+            v = [e for e in row if e.get("variant") == variant]
+            if v:
+                row = v
+        elif backend == "cuda":
+            for pref in ("cuda13", "cuda12"):
+                v = [e for e in row if e.get("variant") == pref]
+                if v:
+                    row = v
+                    break
+        row.sort(key=lambda e: version_key(e.get("version", "0")), reverse=True)
+        return row[0] if row else None
+
+    def _effective_gpu_env(self, refresh: bool = False) -> dict:
+        """实测显卡环境优先；检测不出（vendor 为空）回落到已装引擎上报的 backend/variant。"""
+        env = None
+        if not refresh:
+            env = getattr(self, "_gpu_env_cache", None)
+        if env is None:
+            env = detect_gpu_env()
+            self._gpu_env_cache = env
+        if not env.get("vendor"):
+            rep_backend = self.engine_reported.get("backend")
+            rep_variant = self.engine_reported.get("variant")
+            if rep_backend:
+                env = dict(env, backend=rep_backend, variant=rep_variant or "")
+        return env
 
     # ========================================================================
     # 模型：官方 / 第三方下载与安装

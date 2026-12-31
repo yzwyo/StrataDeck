@@ -1,0 +1,63 @@
+--- strata_launcher_v1.5.6.py
++++ strata_launcher_v1.5.7.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.6"
++VERSION = "1.5.7"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -2785,6 +2785,7 @@
+                 self.log_q.put(("engine_status", "更新已暂停（保留 .part）"))
+             else:
+                 self._clean_cancelled_update_artifacts()
++                self._clean_downloads()
+                 self.log_q.put(("engine_status", "更新已取消，已清除本次下载缓存"))
+         except Exception as exc:
+             if cancel.is_set() and not self._pause_requested:
+@@ -3883,11 +3884,26 @@
+             pass
+         return False
+ 
++    def _profile_has_model_files(self, profile: dict) -> bool:
++        """只有 profile 指向的 pack/native 实际存在，才算模型已安装；配置文件名/模板不算。"""
++        paths = profile.get("paths") or {}
++        pack = Path(str(paths.get("pack") or ""))
++        native = Path(str(paths.get("native") or ""))
++        if not pack.is_dir():
++            return False
++        if not (pack / "index.txt").is_file() or not (pack / "dense.bin").is_file():
++            return False
++        if not native.is_file():
++            return False
++        return True
++
+     def _version_installed(self, meta: dict) -> bool:
+         model = meta["model"].lower()
+         tag = FAMILY_TAGS.get(meta["family"], "")
+         model_variants = {model, model.replace("-", "_")}
+         for p in self.profiles:
++            if not self._profile_has_model_files(p):
++                continue
+             cfg_name = Path(str(p.get("config") or "")).name.lower()
+             if cfg_name:
+                 if tag and tag not in cfg_name:
+@@ -3896,15 +3912,7 @@
+                     return True
+             elif model in str(p.get("name", "")).lower():
+                 return True
+-        try:
+-            for cfg in self.strata_dir.glob("strata-*.json"):
+-                low = cfg.name.lower()
+-                if tag and tag not in low:
+-                    continue
+-                if any(v in low for v in model_variants):
+-                    return True
+-        except OSError:
+-            pass
++        # 不能扫 strata_dir 下的模板 json：它们只是配置模板，不代表模型文件存在
+         return False
+ 
+     def _version_downloaded(self, meta: dict) -> bool:

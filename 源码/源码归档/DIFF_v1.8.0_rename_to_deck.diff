@@ -1,0 +1,90 @@
+--- 源码/源码归档/strata_launcher_v1.8.0_20261212.py	2026-12-12 18:49:27.000492900 +0800
++++ strata_launcher.py	2026-12-12 23:42:48.341350100 +0800
+@@ -1,5 +1,5 @@
+ # -*- coding: utf-8 -*-
+-"""Strata 模型启动管理器 v1.6.7-portable（签名 yzwyo）
++"""StrataDeck 模型启动管理器 v1.8.0-portable（签名 yzwyo）
+ 
+ 功能：
+   * 选择模型（profile）、指定路径、调整运行参数、一键启动/停止 Strata 服务；
+@@ -48,7 +48,7 @@
+ 
+ VERSION = "1.8.0-portable"
+ SIGNATURE = "yzwyo"
+-REPO_URL = "https://github.com/yzwyo"
++REPO_URL = "https://github.com/yzwyo/StrataDeck"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+ DEFAULT_COMPONENTS_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata" / "components"
+@@ -771,7 +771,7 @@
+ 
+ 
+ #: ModelScope 只对浏览器 UA 正常响应（非浏览器 UA 会一直挂起），其余源沿用启动器标识
+-UA_DEFAULT = "StrataLauncher/1.6.7"
++UA_DEFAULT = "StrataDeck/1.8.0"
+ UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+ 
+@@ -1634,7 +1634,7 @@
+         self._rebuild_versions(reset=False)
+         self._update_engine_labels()
+         self._update_model_status()
+-        self._append(f"Strata 模型启动管理器  v{VERSION}   签名：{SIGNATURE}\n")
++        self._append(f"StrataDeck 模型启动管理器  v{VERSION}   签名：{SIGNATURE}\n")
+         self._append("就绪。选择模型 → 点「启动」，日志会实时显示在这里。\n\n")
+ 
+         self._alive = True
+@@ -1659,7 +1659,7 @@
+     def _build_ui(self):
+         c = self.c
+         ctk.set_appearance_mode(self.mode)
+-        self.root.title(f"Strata 模型启动管理器 v{VERSION} · {SIGNATURE}")
++        self.root.title(f"StrataDeck 模型启动管理器 v{VERSION} · {SIGNATURE}")
+         self.root.geometry("1120x920")
+         self.root.minsize(1120, 860)
+         self.root.configure(fg_color=c["bg"])
+@@ -1671,7 +1671,7 @@
+ 
+         title_box = ctk.CTkFrame(head_in, fg_color="transparent")
+         title_box.pack(side="left", anchor="w")
+-        ctk.CTkLabel(title_box, text="Strata 模型启动管理器", font=self.f_title,
++        ctk.CTkLabel(title_box, text="StrataDeck 模型启动管理器", font=self.f_title,
+                      text_color=c["text"]).pack(anchor="w")
+         ctk.CTkLabel(title_box, text=f"选择模型 · 指定路径 · 调参 · 一键启动本地推理服务   v{VERSION} · 签名 {SIGNATURE}",
+                      font=self.f_sub, text_color=c["muted"]).pack(anchor="w", pady=(2, 0))
+@@ -3501,7 +3501,7 @@
+         last = ""
+         for i in range(attempts):
+             try:
+-                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataLauncher/1.3.0"})
++                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/1.8.0"})
+                 with urllib.request.urlopen(req, timeout=12):
+                     return True, ""
+             except Exception as exc:
+@@ -4588,7 +4588,7 @@
+         last = None
+         for attempt in range(4):
+             try:
+-                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataLauncher/1.3.0"})
++                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/1.8.0"})
+                 with urllib.request.urlopen(req, timeout=45) as resp:
+                     return json.loads(resp.read().decode("utf-8"))
+             except Exception as exc:
+@@ -4806,7 +4806,7 @@
+     def _quick_feed_reachable(self, timeout: float = 8) -> tuple[bool, str]:
+         try:
+             req = urllib.request.Request("https://github.com/Niko1221/Strata/releases/latest",
+-                                         method="HEAD", headers={"User-Agent": "StrataLauncher/1.3.2"})
++                                         method="HEAD", headers={"User-Agent": "StrataDeck/1.8.0"})
+             with urllib.request.urlopen(req, timeout=timeout):
+                 return True, ""
+         except Exception as exc:
+@@ -5376,7 +5376,7 @@
+                 if repo.count("/") == 1:
+                     api = f"{HF_ENDPOINT}/api/models/{repo}/tree/main?recursive=true"
+                     try:
+-                        req = urllib.request.Request(api, headers={"User-Agent": "StrataLauncher/1.3.0"})
++                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/1.8.0"})
+                         with urllib.request.urlopen(req, timeout=30) as resp:
+                             tree = json.loads(resp.read().decode("utf-8"))
+                         for item in tree:

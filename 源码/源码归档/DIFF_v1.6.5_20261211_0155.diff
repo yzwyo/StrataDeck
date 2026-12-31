@@ -1,0 +1,292 @@
+--- E:\test\备份\StrataLauncher_Portable_FullStrata_v1.6.5_before_tplhint_defaults_20261211_0145\strata_launcher.py	2026-12-11 00:43:51.785708800 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.5\strata_launcher.py	2026-12-11 01:53:05.789082100 +0800
+@@ -70,6 +70,32 @@
+     p = Path(raw)
+     return p if p.is_absolute() else (BASE / p)
+ 
++
++def _appdata_strata() -> Path:
++    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata"
++
++
++def default_strata_root_dir() -> Path:
++    """「默认目录」用的 Strata 安装根目录：便携版落在自己目录，安装版才落 AppData。"""
++    if (PORTABLE_RUNTIME / "strata").is_dir():
++        return PORTABLE_RUNTIME / "strata"
++    return _appdata_strata()
++
++
++def default_components_ui_dir() -> Path:
++    """「默认目录」用的引擎安装目录：便携版 runtime\\components，安装版 AppData\\components。"""
++    if (PORTABLE_RUNTIME / "components").is_dir():
++        return PORTABLE_RUNTIME / "components"
++    return DEFAULT_COMPONENTS_DIR
++
++
++def default_models_ui_dir() -> Path:
++    """「默认目录」用的模型根目录：便携版 runtime\\models，安装版沿用 DEFAULT_MODELS_ROOT。"""
++    if (PORTABLE_RUNTIME / "models").is_dir():
++        return PORTABLE_RUNTIME / "models"
++    return DEFAULT_MODELS_ROOT
++
++
+ PROFILES_FILE = BASE / "profiles.json"
+ RUN_DIR = BASE / "run"
+ LOG_DIR = RUN_DIR / "logs"
+@@ -200,8 +226,8 @@
+     ("expert_profile", "专家画像",                       True,  False),
+     ("tokenizer",      "分词器目录",                     False, False),
+     ("mmproj",         "视觉投影 mmproj",                True,  False),
+-    ("mtp",            "MTP 草稿层目录（可留空自动）",   False, False),
+-    ("dflash2",        "DFlash2 草稿器 .pack（可留空自动）", True, False),
++    ("mtp",            "MTP 草稿层目录",                  False, False),
++    ("dflash2",        "DFlash2 草稿器 .pack",             True,  False),
+ ]
+ 
+ PATH_FLAGS = {
+@@ -211,6 +237,10 @@
+     "expert_profile": "--expert-profile",
+ }
+ 
++#: 模板 JSON 被删/换机丢失时，模板 config 输入框下方的红字提示。
++TPL_MISSING_HINT = ("模板丢失，请确认其他模型相关路径及命名是否正常，"
++                    "如正常请直接点击“保存配置”按钮根据下面配置自动生成")
++
+ # ============================================================================
+ # 单一数据源：参数定义
+ # ============================================================================
+@@ -1186,6 +1216,27 @@
+         cand = Path(paths["native"]).parent / "mtp-rt"
+         if (cand / "dense.bin").is_file():
+             paths["mtp"] = str(cand)
++    if not paths["dflash2"]:
++        # 安装时 setup 已把 DFlash2 .pack 放进 models\dflash2；按 family 前缀自动填上。
++        fam = str(cfg.get("base_family") or cfg.get("model_name") or "").strip()
++        if fam.startswith("qwen4-35b-a3b-custom"):
++            fam = "qwen4-35b-a3b"
++        cands: list[Path] = [BASE / "runtime" / "models" / "dflash2"]
++        if paths["native"]:
++            nat = Path(paths["native"])
++            for up in (3, 2, 4):
++                if len(nat.parents) > up:
++                    cands.append(nat.parents[up] / "dflash2")
++        for df2_dir in cands:
++            if not df2_dir or not df2_dir.is_dir():
++                continue
++            packs = sorted(p for p in df2_dir.glob("*.pack") if p.is_file())
++            if fam:
++                hit = [p for p in packs if p.name.startswith(fam)]
++                packs = hit or packs
++            if packs:
++                paths["dflash2"] = str(packs[0])
++                break
+     if paths["mtp"] and (Path(paths["mtp"]) / "dense.bin").is_file() and params["drafting"] == "off":
+         params["drafting"] = "mtp"
+     params["base_model"] = str(cfg.get("base_model") or "UD-IQ4_XS")
+@@ -1217,7 +1268,7 @@
+             _pt = PORTABLE_RUNTIME / "terminal"
+         if (_pt / "strata.py").is_file():
+             self.strata_dir = _pt
+-            self.settings["strata_dir"] = "runtime/terminal"
++            self.settings["strata_dir"] = "runtime/strata/terminal"
+         _pc = PORTABLE_RUNTIME / "components"
+         if _pc.is_dir():
+             self.components_dir = _pc
+@@ -1283,9 +1334,8 @@
+         self.version_var = tk.StringVar(value="UD-IQ4_XS")
+         self.model_source_var = tk.StringVar(value=MODEL_SOURCES[0][0])
+         self.models_root_var = tk.StringVar(value=str(self.models_root))
+-        _root_hint = self.settings.get("strata_root") or str(
+-            Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata")
+-        _root_path = resolve_path(_root_hint, Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata")
++        _root_hint = self.settings.get("strata_root") or str(default_strata_root_dir())
++        _root_path = resolve_path(_root_hint, default_strata_root_dir())
+         self.strata_root_var = tk.StringVar(value=str(_root_path))
+         self.third_name_var = tk.StringVar()
+         self.third_folder_var = tk.StringVar()
+@@ -1482,11 +1532,17 @@
+ 
+         ctk.CTkLabel(head, text="模板 config", width=120, anchor="e", font=self.f_label,
+                      text_color=c["muted"]).grid(row=1, column=0, sticky="e", padx=(0, 12), pady=6)
+-        cfg_row = ctk.CTkFrame(head, fg_color="transparent")
+-        cfg_row.grid(row=1, column=1, sticky="we", pady=6)
++        cfg_box = ctk.CTkFrame(head, fg_color="transparent")
++        cfg_box.grid(row=1, column=1, sticky="we", pady=6)
++        cfg_row = ctk.CTkFrame(cfg_box, fg_color="transparent")
++        cfg_row.pack(fill="x")
+         self.config_entry = self._entry(cfg_row, self.config_var)
+         self.config_entry.pack(side="left", fill="x", expand=True)
+         self._browse_btn(cfg_row, is_config=True).pack(side="left", padx=(8, 0))
++        self.tpl_hint = ctk.CTkLabel(cfg_box, text="", font=self.f_small,
++                                     text_color=c["red"], anchor="w", justify="left", wraplength=760)
++        self.tpl_hint.pack(anchor="w", pady=(4, 0))
++        self.tpl_hint.pack_forget()
+ 
+         ctk.CTkLabel(head, text="base_model", width=120, anchor="e", font=self.f_label,
+                      text_color=c["muted"]).grid(row=2, column=0, sticky="e", padx=(0, 12), pady=6)
+@@ -1672,8 +1728,7 @@
+                 self.strata_root_var.set(p)
+ 
+         def default_strata_root():
+-            self.strata_root_var.set(
+-                str(Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata"))
++            self.strata_root_var.set(str(default_strata_root_dir()))
+ 
+         self._ghost_btn(root_row, "浏览…", browse_strata_root, width=64, height=34).pack(side="left", padx=(8, 0))
+         self._ghost_btn(root_row, "默认目录", default_strata_root, width=84, height=34).pack(side="left", padx=(8, 0))
+@@ -1746,7 +1801,7 @@
+                       font=self.f_small, command=self._download_engine_from_repo).pack(side="left")
+ 
+         ctk.CTkLabel(wrap,
+-                     text="引擎是独立组件，默认在 C:\\Users\\<用户>\\AppData\\Local\\Strata\\components；"
++                     text=f"引擎是独立组件，默认在 {default_components_ui_dir()}；"
+                           "安装使用官方签名包（strata components install-file）。",
+                      font=self.f_small, text_color=c["muted"], anchor="w", justify="left",
+                      wraplength=860).pack(anchor="w", padx=(132, 0), pady=(2, 6))
+@@ -2053,7 +2108,14 @@
+             return
+         p = self.profiles[i]
+         self.name_var.set(p.get("name", ""))
+-        self.config_var.set(p.get("config", ""))
++        cfg_now = str(p.get("config", "") or "").strip()
++        if cfg_now and not Path(cfg_now).is_file():
++            # 模板被删/换机丢路径：留空，交给「保存配置」按下面字段重新生成。
++            self.config_var.set("")
++            self._set_tpl_hint(TPL_MISSING_HINT)
++        else:
++            self.config_var.set(cfg_now)
++            self._set_tpl_hint("")
+         self.base_model_var.set(p.get("params", {}).get("base_model", "UD-IQ4_XS"))
+         self.model_name_var.set(p.get("params", {}).get("model_name", "qwen4-35b-a3b-ud-iq4_xs"))
+         for k in self.path_vars:
+@@ -2071,7 +2133,11 @@
+         i = self._selected_index()
+         p = self.profiles[i]
+         p["name"] = self.name_var.get().strip() or p.get("name", "未命名")
+-        p["config"] = self.config_var.get().strip()
++        cfg_ui = self.config_var.get().strip()
++        # UI 留空只是“模板丢失”的提示态；不把 profiles.json 里记下的模板路径抹掉，
++        # 否则用户不点保存直接关掉启动器就会永久丢失来源信息。
++        if cfg_ui:
++            p["config"] = cfg_ui
+         p["paths"] = {k: v.get().strip() for k, v in self.path_vars.items()}
+         params = {k: v.get().strip() for k, v in self.param_vars.items()}
+         params["base_model"] = self.base_model_var.get().strip() or "UD-IQ4_XS"
+@@ -2117,12 +2183,24 @@
+             self._refresh_profile_list()
+ 
+     # ---------- 浏览 ----------
++    def _set_tpl_hint(self, msg: str = ""):
++        """模板缺失红字提示：有文案就显示在模板输入框下方，空则隐藏。"""
++        lbl = getattr(self, "tpl_hint", None)
++        if lbl is None:
++            return
++        if msg:
++            lbl.configure(text=msg)
++            lbl.pack(anchor="w", pady=(4, 0))
++        else:
++            lbl.pack_forget()
++
+     def _browse_config(self):
+         p = filedialog.askopenfilename(title="选择模板 config JSON",
+                                        initialdir=str(self.strata_dir),
+                                        filetypes=[("JSON", "*.json"), ("所有文件", "*.*")])
+         if p:
+             self.config_var.set(p)
++            self._set_tpl_hint("")
+ 
+     def _browse_path(self, key: str):
+         is_file = dict((k, f) for k, _l, f, _e in PATHS)[key]
+@@ -2156,32 +2234,25 @@
+         save_settings(self.settings)
+         save_profiles(self.profiles)
+ 
+-        try:
+-            if self._sync_template(profile) is not None:
+-                self.config_var.set(str(profile.get("config", "")))
+-                save_profiles(self.profiles)
+-        except Exception as e:
+-            messagebox.showerror("模板错误", f"模板不存在且无法重建：\n{e}")
+-            return
+-
+         cfg_path = profile.get("config", "").strip()
+-        if not cfg_path or not Path(cfg_path).exists():
+-            # 换电脑后 profiles.json 里仍是旧机器的绝对路径；先在当前 Strata 目录找同名模板。
++        if not cfg_path or not Path(cfg_path).is_file():
++            # 模板缺失不在启动时暗地生成：留空 + 红字，让用户点「保存配置」按当前字段重建。
+             alt = self.strata_dir / Path(cfg_path).name if cfg_path else None
+             if alt is not None and alt.is_file():
+                 profile["config"] = str(alt)
++                self.config_var.set(str(alt)) if hasattr(self, "config_var") else None
++                self._set_tpl_hint("")
+                 save_profiles(self.profiles)
+                 self.log_q.put(f"[配置] 模板路径已修正：{cfg_path} → {alt}\n")
+-                self.config_var.set(str(alt)) if hasattr(self, "config_var") else None
+                 cfg_path = str(alt)
+             else:
++                self.config_var.set("") if hasattr(self, "config_var") else None
++                self._set_tpl_hint(TPL_MISSING_HINT)
+                 messagebox.showerror(
+-                    "模板 config 不存在",
+-                    f"当前 profile 的模板 config 不存在：\n{cfg_path}\n\n"
+-                    f"换电脑后请：\n"
+-                    f"1. 在“引擎下载 → Strata 安装”装好 Terminal；\n"
+-                    f"2. 重新选择模板 config；或\n"
+-                    f"3. 新建一个 profile 并选择新机器上的模型路径。")
++                    "模板丢失",
++                    f"当前 profile 的模板 config 不存在：\n{cfg_path or '（空）'}\n\n"
++                    f"请确认模型包目录、主权重和模型标识是否正常；\n"
++                    f"如正常，直接点击「保存配置」，启动器会按当前配置重新生成模板。")
+                 return
+         python = self._python_exe()
+         server = self.strata_dir / "serve" / "server.py"
+@@ -2602,12 +2673,17 @@
+ 
+     def _save(self):
+         p = self._collect()
++        if not self.config_var.get().strip():
++            # 模板框为空（新建或模板丢失）：按模型包目录名重新生成，不沿用旧机器文件名。
++            p["config"] = ""
+         try:
+             target = self._sync_template(p)
+             if target is not None:
+                 self.config_var.set(str(target))
++                self._set_tpl_hint("")
+                 self._append(f"[模板] 已同步：{target}\n")
+             elif not str(p.get("config", "")).strip():
++                self._set_tpl_hint(TPL_MISSING_HINT)
+                 messagebox.showerror("模板为空", "模板 config 为空时，请先填写“模型包目录”，再保存以生成模板。")
+                 return
+         except Exception as e:
+@@ -3543,9 +3619,10 @@
+                 self._update_model_status()
+ 
+     def _reset_components_dir(self):
+-        self.engine_install_dir_var.set(str(DEFAULT_COMPONENTS_DIR))
+-        self.components_dir = DEFAULT_COMPONENTS_DIR
+-        self.settings["components_dir"] = str(DEFAULT_COMPONENTS_DIR)
++        target = default_components_ui_dir()
++        self.engine_install_dir_var.set(str(target))
++        self.components_dir = target
++        self.settings["components_dir"] = str(target)
+         save_settings(self.settings)
+         threading.Thread(target=self._engine_probe_worker, daemon=True).start()
+ 
+@@ -3699,7 +3776,7 @@
+             messagebox.showerror("格式不支持", "Strata Terminal 安装包应为官方 .zip 文件。")
+             return
+         root = Path((self.strata_root_var.get() or "").strip()
+-                    or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata")
++                    or default_strata_root_dir())
+         if not messagebox.askyesno(
+                 "确认安装 Strata",
+                 f"将从本地安装包安装 Strata Terminal：\n\n{path}\n\n"
+@@ -3776,7 +3853,7 @@
+         if self.busy:
+             return
+         root = Path((self.strata_root_var.get() or "").strip()
+-                    or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata")
++                    or default_strata_root_dir())
+         if not messagebox.askyesno(
+                 "从官方仓库安装 Strata",
+                 f"将从 GitHub 官方 Releases 下载 install.ps1，并安装最新 Terminal 到：\n\n{root}\n\n"

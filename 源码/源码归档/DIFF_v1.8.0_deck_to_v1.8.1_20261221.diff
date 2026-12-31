@@ -1,0 +1,87 @@
+--- E:/StrataDeck_Portable_FullStrata_v1.8.0/源码/源码归档/strata_launcher_v1.8.0_deck_20261212.py	2026-12-12 23:42:48.341350100 +0800
++++ E:/StrataDeck_Portable_FullStrata_v1.8.0/源码/源码归档/strata_launcher_v1.8.1_20261221.py	2027-01-01 01:31:29.685319500 +0800
+@@ -351,7 +351,7 @@
+     ("port",            "端口",            "服务监听端口",          "int",   None,                                      None,              "port"),
+     ("prefill",         "预填充长度",      "prompt 预填 token 数",  "int",   None,                                      "--prefill",       None),
+     ("max_context",     "最大上下文",      "上下文窗口上限（支持 128K/1M）", "int",   None,                                      "--max-context",   None),
+-    ("spec",            "投机解码层数",    "0 或留空 = 关闭投机",   "int",   None,                                      "--spec",          None),
++    ("spec",            "DFlash2 草稿深度", "DFlash2 投机窗口（--spec）；留空或 0 自动用 6，推荐 6（MTP 模式无效）", "int", None, "--spec", None),
+     ("vram_reserve_mib", "预留显存 MiB",   "留给其他程序的显存",    "int",   None,                                      "--vram-reserve-mib", None),
+     ("resident_headroom", "RAM 余量 GiB",  "专家进内存的余量，越低越多（默认3最优）", "int", None,                    None,              None),
+     ("kv_resident",     "KV 常驻",         "常驻 KV cache 层数",    "int",   None,                                      "--kv-resident",   None),
+@@ -1355,11 +1355,22 @@
+     mtp_rt = Path(mtp_dir) if mtp_dir else None
+     df2_ok = bool(df2_pack) and Path(df2_pack).is_file()
+     if drafting_mode == "dflash2" and df2_ok:
++        # Terminal 0.2.34 的 qwen4_kind.draft_layer_off() 把 "mtp": false 或 qwen4_mtp_mode=="off" 当成
++        # 「关闭草稿器」，会把 DFlash2 参数整段剥掉退化成 plain；DFlash2 必须不带这三个键。
++        # 另外 server 的 Qwen4 专用 DFlash2 分支只在 args 带 --draft-model 时才走（--spec 6 / --draft-conf 0.35 /
++        # --draft-tap block-input）；旧代码把这些键写成 off/false 且不写 --draft-model，会被当成 custom pack 走 Flash-Next
++        # 通用分支（conf 0.8）或被剥掉。
+         cfg.pop("qwen4_mtp", None)
+-        cfg["qwen4_mtp_mode"] = "off"
+-        cfg["mtp"] = False
++        cfg.pop("qwen4_mtp_mode", None)
++        cfg.pop("mtp", None)
+         cfg["drafting"] = "dflash2"
+         cfg["draft_model"] = df2_pack
++        set_flag(args, "--draft-model", df2_pack)
++        set_flag(args, "--draft-tap", "block-input")
++        # 「DFlash2 草稿深度」= params.spec：留空/0（或 <2）自动用 6；填有效数字（如 8）原样传给引擎 --spec。
++        dspec = str(params.get("spec", "")).strip()
++        dspec_val = str(int(dspec)) if dspec.isdigit() and int(dspec) >= 2 else "6"
++        set_flag(args, "--spec", dspec_val)
+     elif drafting_mode == "off" or not mtp_rt or not mtp_ready(mtp_rt):
+         cfg.pop("qwen4_mtp", None)
+         cfg.pop("draft_model", None)
+@@ -1893,6 +1904,21 @@
+         self.scan_hint.pack(side="left", fill="x", expand=True)
+         self._ghost_btn(scan_row, "扫描 engram 表", self._refresh_engram_candidates, width=120, height=28).pack(side="right")
+ 
++    def _sync_drafter_fields(self):
++        """草稿器为 dflash2 时 MTP 草稿深度不参与启动（MTP 层不加载），输入框置灰提示；MTP/其它模式恢复可编辑，行为不变。"""
++        ent = getattr(self, "mtp_spec_entry", None)
++        var = getattr(self, "param_vars", {}).get("drafting")
++        if ent is None or var is None:
++            return
++        try:
++            is_df2 = str(var.get() or "").strip().lower() == "dflash2"
++            if is_df2:
++                ent.configure(state="disabled", text_color=self.c["muted"])
++            else:
++                ent.configure(state="normal", text_color=self.c["text"])
++        except Exception:
++            pass
++
+     def _build_tab_params(self, parent):
+         c = self.c
+         wrap = ctk.CTkScrollableFrame(parent, fg_color="transparent")
+@@ -1927,7 +1953,10 @@
+                                 dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
+                                 dropdown_hover_color=c["btn_ghost_hover"]).pack(side="left", padx=(0, 8))
+             else:
+-                self._entry(row, var).pack(side="left", padx=(0, 8))
++                ent = self._entry(row, var)
++                ent.pack(side="left", padx=(0, 8))
++                if key == "mtp_spec":
++                    self.mtp_spec_entry = ent
+             ctk.CTkLabel(row, text=hint, font=self.f_small, text_color=c["muted"]).pack(side="left")
+ 
+         right = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
+@@ -1948,6 +1977,8 @@
+ 
+         grid.columnconfigure(0, weight=1)
+         grid.columnconfigure(1, weight=1)
++        self._sync_drafter_fields()
++        self.param_vars["drafting"].trace_add("write", lambda *_: self._sync_drafter_fields())
+ 
+     # ---------- 引擎下载页 ----------
+     def _build_tab_engine(self, parent):
+@@ -2423,6 +2454,7 @@
+                 val = fmt_ctx(val)
+             self.param_vars[k].set(str(val))
+         self._refresh_engram_candidates()
++        self._sync_drafter_fields()
+ 
+     def _collect(self) -> dict:
+         if not self.profiles:

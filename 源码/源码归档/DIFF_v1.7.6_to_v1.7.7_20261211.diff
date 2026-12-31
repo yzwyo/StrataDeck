@@ -1,0 +1,33 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.7\源码\源码归档\strata_launcher_v1.7.6_20261211.py	2026-12-11 20:58:04.887256500 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.7\strata_launcher.py	2026-12-11 22:33:43.616346200 +0800
+@@ -39,7 +39,14 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.6-portable"
++def _app_dir() -> Path:
++    """程序所在目录（打包后是 exe 目录，源码运行时是脚本目录）。"""
++    if getattr(sys, "frozen", False):
++        return Path(sys.executable).resolve().parent
++    return Path(__file__).resolve().parent
++
++
++VERSION = "1.7.7-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -1455,6 +1462,14 @@
+ class StrataLauncher:
+     def __init__(self, root: ctk.CTk):
+         self.root = root
++        # 标题栏/任务栏图标与 exe 内嵌图标统一（此前没设置，标题栏显示的是 Tk 默认图标）
++        try:
++            ico = _app_dir() / "icon_launcher.ico"
++            if ico.is_file():
++                self.root.iconbitmap(str(ico))
++                self.root.iconbitmap(default=str(ico))
++        except Exception:
++            pass
+         self.profiles = load_profiles()
+         self.settings = load_settings()
+         self.strata_dir = resolve_path(self.settings.get("strata_dir"), DEFAULT_STRATA_DIR)

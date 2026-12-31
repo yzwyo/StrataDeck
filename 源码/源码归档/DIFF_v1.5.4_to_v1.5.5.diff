@@ -1,0 +1,114 @@
+--- strata_launcher_v1.5.4.py
++++ strata_launcher_v1.5.5.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.4"
++VERSION = "1.5.5"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -2014,8 +2014,23 @@
+ 
+         cfg_path = profile.get("config", "").strip()
+         if not cfg_path or not Path(cfg_path).exists():
+-            messagebox.showerror("错误", f"模板 config 不存在：\n{cfg_path}")
+-            return
++            # 换电脑后 profiles.json 里仍是旧机器的绝对路径；先在当前 Strata 目录找同名模板。
++            alt = self.strata_dir / Path(cfg_path).name if cfg_path else None
++            if alt is not None and alt.is_file():
++                profile["config"] = str(alt)
++                save_profiles(self.profiles)
++                self.log_q.put(f"[配置] 模板路径已修正：{cfg_path} → {alt}\n")
++                self.config_var.set(str(alt)) if hasattr(self, "config_var") else None
++                cfg_path = str(alt)
++            else:
++                messagebox.showerror(
++                    "模板 config 不存在",
++                    f"当前 profile 的模板 config 不存在：\n{cfg_path}\n\n"
++                    f"换电脑后请：\n"
++                    f"1. 在“引擎下载 → Strata 安装”装好 Terminal；\n"
++                    f"2. 重新选择模板 config；或\n"
++                    f"3. 新建一个 profile 并选择新机器上的模型路径。")
++                return
+         python = self._python_exe()
+         server = self.strata_dir / "serve" / "server.py"
+         if python is None:
+@@ -2827,11 +2842,20 @@
+             shapes = shapes.get("packages") or []
+         for row in shapes:
+             shape = row.get("shape") or row.get("component") or "shape"
+-            consider(f"模型引擎 {shape}", row, key="engine")
+-        if "engine" not in choices and "engine_main" in choices:
++            consider(f"模型引擎 {shape}", row, key="q4_lite" if shape == "q4_lite" else "engine_shape")
++        if "engine_main" in choices:
+             choices["engine"] = choices.pop("engine_main")
+-        else:
+-            choices.pop("engine_main", None)
++        # 主引擎未安装时，即使官方把它标成 not-used（因为已有 shape 引擎），
++        # 也允许用户手动安装主引擎；不能把 q4_lite 的版本显示成主引擎的“已是最新”。
++        if not self._main_engine_ready():
++            off = eng.get("offered") if isinstance(eng, dict) else None
++            if isinstance(off, dict):
++                off = off.get("version") or off.get("label")
++            if off:
++                choices["engine"] = {"available": True, "text": f"未安装 → {off}"}
++                line = f"主引擎：未安装 → {off}"
++                if line not in updates:
++                    updates.append(line)
+         control = payload.get("control")
+         if isinstance(control, dict):
+             consider("Control", control, key="control")
+@@ -2845,6 +2869,9 @@
+             choices.setdefault("q4_lite", {"available": True, "text": "未安装（可从官方仓库安装）"})
+             if "q4_lite" not in " ".join(updates):
+                 updates.append("q4_lite：未安装（可从官方仓库安装）")
++        elif "q4_lite" not in choices:
++            qv = self._q4_lite_version()
++            choices["q4_lite"] = {"available": False, "text": f"已是最新（{qv}）" if qv else "已安装"}
+         info = {
+             "status": "available" if updates else "current",
+             "installed": (eng.get("installed") or {}).get("version") if isinstance(eng.get("installed"), dict) else eng.get("installed"),
+@@ -3700,10 +3727,22 @@
+         same = [e for e in row if e.get("backend") == backend]
+         if same:
+             row = same
+-        if variant:
++        # 同一版本常有 cuda12 / cuda13 两个包；优先 cuda13（本机 driver 580+ / sm_120），
++        # 不能因为旧 installed 的 variant 是 cuda12 就继续选 cuda12。
++        wanted = "cuda13" if any(e.get("variant") == "cuda13" for e in row) else (variant or "")
++        v = [e for e in row if e.get("variant") == wanted]
++        if v:
++            row = v
++        elif variant:
+             v = [e for e in row if e.get("variant") == variant]
+             if v:
+                 row = v
++        else:
++            for pref in ("cuda13", "cuda12"):
++                v = [e for e in row if e.get("variant") == pref]
++                if v:
++                    row = v
++                    break
+         row.sort(key=lambda e: version_key(e.get("version", "0")), reverse=True)
+         return row[0] if row else None
+ 
+@@ -3897,6 +3936,17 @@
+         except OSError:
+             return False
+ 
++    def _q4_lite_version(self) -> str:
++        base = Path(self.components_dir) / "shapes" / "q4_lite" / "engine"
++        try:
++            names = [d.name for d in base.iterdir() if d.is_dir()]
++        except OSError:
++            return ""
++        if not names:
++            return ""
++        names.sort(key=version_key, reverse=True)
++        return names[0].split("-")[0]
++
+     def _main_engine_ready(self) -> bool:
+         folder = Path(self.components_dir) / "engine"
+         try:

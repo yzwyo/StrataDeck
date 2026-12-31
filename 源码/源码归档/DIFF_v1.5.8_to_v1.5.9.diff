@@ -1,0 +1,54 @@
+--- strata_launcher_v1.5.8.py
++++ strata_launcher_v1.5.9.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.8"
++VERSION = "1.5.9"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -213,7 +213,7 @@
+     ("kv_resident",     "KV 常驻",         "常驻 KV cache 层数",    "int",   None,                                      "--kv-resident",   None),
+     ("kv",              "KV 量化",         "",                      "combo", ["int8", "fp16", "q8_0"],                   "--kv",            None),
+     ("expert_cache",    "专家缓存",        "",                      "combo", ["auto", "off"],                          "--expert-cache",  None),
+-    ("drafting",        "草稿器（MTP 投机解码）", "off=关闭；auto/mtp=启用 MTP 草稿层", "combo", ["off", "auto", "mtp"],          None,              "drafting"),
++    ("drafting",        "草稿器（MTP/DFlash2）", "off=关闭；auto/mtp=MTP 草稿层；dflash2=DFlash2 草稿器", "combo", ["off", "auto", "mtp", "dflash2"], None, "drafting"),
+     ("mtp_spec",        "MTP 草稿深度",    "MTP 一次预测的 token 数（默认3最优，越大接受率越低）", "int", None,              None,              None),
+     ("effort",          "推理强度",        "xhigh>high>low>off", "combo", ["xhigh", "high", "low", "off"],       None,              "effort"),
+     ("thinking",        "思考模式",        "on=高思考，off=关闭（与推理强度重叠）", "combo", ["on", "off"],                  None,              "thinking"),
+@@ -1027,13 +1027,20 @@
+         native_p = (paths.get("native") or "").strip()
+         mtp_dir = str(Path(native_p).parent / "mtp-rt") if native_p else ""
+     mtp_rt = Path(mtp_dir) if mtp_dir else None
+-    if drafting_mode in ("off", "dflash2") or not mtp_rt or not (mtp_rt / "dense.bin").is_file():
++    if drafting_mode == "dflash2":
+         cfg.pop("qwen4_mtp", None)
+         cfg["qwen4_mtp_mode"] = "off"
+         cfg["mtp"] = False
++        cfg["drafting"] = "dflash2"
++    elif drafting_mode == "off" or not mtp_rt or not (mtp_rt / "dense.bin").is_file():
++        cfg.pop("qwen4_mtp", None)
++        cfg["qwen4_mtp_mode"] = "off"
++        cfg["mtp"] = False
++        cfg["drafting"] = "off"
+     else:
+         cfg["qwen4_mtp"] = str(mtp_rt)
+         cfg["qwen4_mtp_mode"] = "auto"
++        cfg["drafting"] = "mtp"
+         cfg["mtp"] = True
+         msp = str(params.get("mtp_spec", "")).strip()
+         if msp.isdigit():
+@@ -1084,7 +1091,10 @@
+         v = extract_flag(args, flag)
+         if v:
+             params[key] = v
+-    params["drafting"] = "mtp" if cfg.get("qwen4_mtp") else "off"
++    if str(cfg.get("drafting") or "").strip().lower() == "dflash2":
++        params["drafting"] = "dflash2"
++    else:
++        params["drafting"] = "mtp" if cfg.get("qwen4_mtp") else "off"
+     if cfg.get("effort"):
+         params["effort"] = str(cfg["effort"])
+     if cfg.get("thinking"):

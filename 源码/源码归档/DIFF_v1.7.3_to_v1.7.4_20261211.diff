@@ -1,0 +1,185 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.4\源码\源码归档\strata_launcher_v1.7.3_20261211.py	2026-12-11 20:01:06.741962800 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.4\strata_launcher.py	2026-12-11 20:06:48.565243800 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.3-portable"
++VERSION = "1.7.4-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -2601,16 +2601,7 @@
+     def _monitor(self):
+         if not getattr(self, "_alive", True):
+             return
+-        started = getattr(self, "_cancel_at", 0) or 0
+-        tok = getattr(self, "_cancel_token", None)
+-        if (started and self.busy and time.time() - started > 8
+-                and tok is not None and tok == getattr(self, "_op_seq", 0)):
+-            self._cancel_at = 0
+-            self._cancel_token = None
+-            try:
+-                self._force_finish_cancel(tok)
+-            except Exception:
+-                pass
++        # 取消的收尾由 _settle_cancel 一次判定；这里不再重复触发
+         if self.running and self.current_port:
+             port = self.current_port
+             pid = self.pid
+@@ -3698,10 +3689,9 @@
+                 self.model_pbar.stop(); self.model_pbar.set(0)
+             if hasattr(self, "third_pbar"):
+                 self.third_pbar.stop(); self.third_pbar.set(0)
+-            self.status_var.set("已取消")
+-            self.status_dot.configure(text_color=self.c["yellow"])
+             self.model_status_text = "已取消"
+             self._update_model_status()
++            self._finish_cancel(getattr(self, "_op_seq", 0), folder)
+             return
+         if self._op_cancel:
+             self._suppress_progress = True
+@@ -3724,31 +3714,28 @@
+                         w.configure(text="暂停", state="disabled")
+                     except Exception:
+                         pass
+-            self._cancel_at = time.time()
+             self._cancel_token = getattr(self, "_op_seq", 0)
++            self._cancel_done = None
+             self._append("\n[已请求取消，正在结束进程…]\n")
+             try:
+                 self.footer_cancel_btn.configure(state="disabled", text="正在取消…")
+             except Exception:
+                 pass
+-            try:
+-                tok = self._cancel_token
+-                self.root.after(6000, lambda t=tok: self._force_finish_cancel(t))
+-            except Exception:
+-                pass
+-            folder = getattr(self, "_op_model_folder", None)
++            tok = self._cancel_token
++            folder = getattr(self, "_op_model_folder", None) or getattr(self, "last_model_folder", None)
++            if not folder:
++                targets = [Path(x) for x, _ in getattr(self, "_op_cleanup_targets", [])]
++                folder = targets[0] if targets else None
+             if folder:
+                 try:
+                     self._clear_paused(folder)
+                     self._purge_model_download(folder)
+                 except Exception:
+                     pass
+-                try:
+-                    self.root.after(1500, lambda f=str(folder): self._purge_model_download(f))
+-                except Exception:
+-                    pass
+             self.status_var.set("正在取消…")
+             self.status_dot.configure(text_color=self.c["yellow"])
++            # 判据只看真实结果：目录清掉了就立刻“取消完成”；没清掉才补一次，然后照样定状态
++            self._settle_cancel(tok, folder)
+ 
+     def _start_cleanup_tracking(self, targets, scans=()):
+         # 每次新操作都换一个令牌：旧任务遗留的取消定时器不能作用于新任务
+@@ -3777,33 +3764,49 @@
+         except OSError:
+             pass
+ 
+-    def _force_finish_cancel(self, token=None):
+-        """取消超时兜底：直接复位界面。只对发起取消的那次操作生效（token 不符直接返回）。"""
+-        if token is not None and token != getattr(self, "_op_seq", 0):
+-            return                       # 已经是另一次操作了：旧定时器不得动它
+-        if not self.busy:
++    def _settle_cancel(self, token, folder=None):
++        """取消的收尾判定：一次性。目录已清 -> 立即完成；目录还在 -> 补清一次后完成。
++        不做“每 300 ms 再看一眼”的重复触发，也不会再触发第二次取消。"""
++        if token != getattr(self, "_op_seq", 0):
++            return
++        if getattr(self, "_cancel_done", None) == token:
++            return
++        alive = bool(folder) and Path(folder).exists()
++        if alive:
+             try:
+-                self.footer_cancel_btn.configure(state="normal", text="取消下载/安装")
+-                self.footer_cancel_btn.pack_forget()
++                self._purge_model_download(folder)
+             except Exception:
+                 pass
++            alive = Path(folder).exists()
++        if alive:
++            # 线程可能又写了几个字节：600 ms 后再看最后一次，然后无论结果都定状态
++            try:
++                self.root.after(600, lambda t=token, f=folder: self._finish_cancel(t, f))
++                return
++            except Exception:
++                pass
++        self._finish_cancel(token, folder)
++
++    def _finish_cancel(self, token, folder=None):
++        """取消完成：只执行一次；之后 worker 的取消分支不再重复清理与改状态。"""
++        if token != getattr(self, "_op_seq", 0):
+             return
+-        folder = getattr(self, "_op_model_folder", None) or getattr(self, "last_model_folder", None)
+-        if not folder:
+-            targets = [Path(x) for x, _ in getattr(self, "_op_cleanup_targets", [])]
+-            folder = targets[0] if targets else None
++        if getattr(self, "_cancel_done", None) == token:
++            return
++        self._cancel_done = token
+         if folder:
+-            self._clear_paused(folder)
+             try:
++                self._clear_paused(folder)
+                 self._purge_model_download(folder)
+             except Exception:
+                 pass
+         self._op_cancel = None
++        self._cancel_at = 0
++        self._cancel_token = None
+         self._pause_requested = False
+         self._paused = False
+         self._restart = None
+         self.busy = False
+-        self._cancel_at = 0
+         for bar in ("model_pbar", "third_pbar"):
+             try:
+                 w = getattr(self, bar, None)
+@@ -3833,12 +3836,6 @@
+             self.footer_pause_btn.pack_forget()
+         except Exception:
+             pass
+-        try:
+-            tok2 = getattr(self, "_op_seq", 0)
+-            self.root.after(2500, lambda f=folder, t=tok2: (
+-                self._purge_model_download(f) if (f and t == getattr(self, "_op_seq", 0)) else None))
+-        except Exception:
+-            pass
+ 
+     def _purge_model_download(self, folder):
+         """取消：只清这一次操作绑定的目录。本次新建 → 整棵删；已存在 → 只删临时件并收空目录。
+@@ -5044,15 +5041,18 @@
+                 self.log_q.put(("models_status", f"{label}：已暂停（分段已保留）"))
+             else:
+                 self._restart = None
+-                self._clear_paused(folder)
+-                try:
+-                    self._cleanup_cancelled()
+-                except Exception:
+-                    pass
+-                try:
+-                    self._purge_model_download(folder)
+-                except Exception:
+-                    pass
++                if getattr(self, "_cancel_done", None) != getattr(self, "_op_seq", 0):
++                    # 用户点取消时可能已清理完毕；这里只在“尚未判定”时补一次
++                    self._clear_paused(folder)
++                    try:
++                        self._cleanup_cancelled()
++                    except Exception:
++                        pass
++                    try:
++                        self._purge_model_download(folder)
++                    except Exception:
++                        pass
++                    self._finish_cancel(getattr(self, "_op_seq", 0), folder)
+                 self.log_q.put(("models_status", f"{label}：已取消，已删除本次下载的文件"))
+         except Exception as exc:
+             self.log_q.put(("pbar_stop", "model", 0.0))

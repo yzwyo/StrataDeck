@@ -1,0 +1,26 @@
+--- strata_launcher_v1.4.2.py
++++ strata_launcher_v1.4.3.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.4.2"
++VERSION = "1.4.3"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -913,10 +913,10 @@
+     cfg_path = Path(profile["config"])
+     template = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+     cfg = json.loads(json.dumps(template))
+-    base_model = (cfg.get("base_model") or "").strip()
+-    mn = str(cfg.get("model_name") or "").lower()
+-    if base_model and "custom" in mn:
+-        cfg["model_name"] = f"qwen4-35b-a3b-{base_model.lower()}"
++    # 旧版 Control 的 build_of_model_name() 只认官方量化名，custom 名会让 MTP 静默关闭，
++    # 所以 2026-12-06 曾把 AD 的 model_name 改成 UD-IQ4_XS。0.2.29 / q4_lite 0.1.77
++    # 已能识别 custom 名并正常加载 MTP（实测 draft layer loaded），这里不再覆盖，
++    # 保留 API 模型名 qwen4-35b-a3b-custom-ad-iq4-xs。
+     args = list(cfg.get("args") or [])
+     paths = profile.get("paths", {})
+     params = profile.get("params", {})

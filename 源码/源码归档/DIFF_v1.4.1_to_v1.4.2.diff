@@ -1,0 +1,28 @@
+--- strata_launcher_v1.4.1.py
++++ strata_launcher_v1.4.2.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.4.1"
++VERSION = "1.4.2"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -190,10 +190,14 @@
+         if not root.exists():
+             continue
+         try:
+-            for p in root.rglob("strata-vision.exe"):
+-                return str(p)
++            candidates = list(root.rglob("strata-vision.exe"))
+         except OSError:
+             continue
++        if candidates:
++            # 同一个 shapes 目录可能同时有 0.1.75.1 与 0.1.77；取版本最高的读取器，
++            # 避免 run config 写死旧 exe（server 虽会纠正，但配置不应留旧路径）。
++            candidates.sort(key=lambda p: version_key(p.parent.name), reverse=True)
++            return str(candidates[0])
+     return None
+ 
+ 

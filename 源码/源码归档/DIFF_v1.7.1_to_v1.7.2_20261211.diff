@@ -1,0 +1,93 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.2\源码\源码归档\strata_launcher_v1.7.1_20261211.py	2026-12-11 19:41:21.601448000 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.2\strata_launcher.py	2026-12-11 19:54:17.602230200 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.1-portable"
++VERSION = "1.7.2-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -2601,6 +2601,13 @@
+     def _monitor(self):
+         if not getattr(self, "_alive", True):
+             return
++        started = getattr(self, "_cancel_at", 0) or 0
++        if started and self.busy and time.time() - started > 8:
++            self._cancel_at = 0
++            try:
++                self._force_finish_cancel()
++            except Exception:
++                pass
+         if self.running and self.current_port:
+             port = self.current_port
+             pid = self.pid
+@@ -3714,6 +3721,7 @@
+                         w.configure(text="暂停", state="disabled")
+                     except Exception:
+                         pass
++            self._cancel_at = time.time()
+             self._append("\n[已请求取消，正在结束进程…]\n")
+             try:
+                 self.footer_cancel_btn.configure(state="disabled", text="正在取消…")
+@@ -3761,10 +3769,11 @@
+             pass
+ 
+     def _force_finish_cancel(self):
+-        """取消 6 秒后仍未收尾：强制把界面与状态复位，并再清一次目录（线程若还活着也只写临时件）。"""
++        """取消超时兜底：直接把界面复位（不依赖队列/worker 是否返回），并再清一次目录。"""
+         if not self.busy:
+             try:
+                 self.footer_cancel_btn.configure(state="normal", text="取消下载/安装")
++                self.footer_cancel_btn.pack_forget()
+             except Exception:
+                 pass
+             return
+@@ -3779,15 +3788,41 @@
+         self._pause_requested = False
+         self._paused = False
+         self._restart = None
+-        self.log_q.put(("busy", False))
+-        self.log_q.put(("pbar_stop", "model", 0.0))
+-        self.log_q.put(("model_status", "已取消，已删除本次下载的文件"))
+-        self.log_q.put(("models_status", "已取消，已删除本次下载的文件"))
++        self.busy = False
++        self._cancel_at = 0
++        for bar in ("model_pbar", "third_pbar"):
++            try:
++                w = getattr(self, bar, None)
++                if w is not None:
++                    w.stop(); w.set(0)
++            except Exception:
++                pass
++        self.model_status_text = "已取消，已删除本次下载的文件"
++        self.third_status_text = "已取消，已删除本次下载的文件"
++        try:
++            self._update_model_status()
++        except Exception:
++            pass
++        try:
++            self.status_var.set("已取消")
++            self.status_dot.configure(text_color=self.c["yellow"])
++        except Exception:
++            pass
++        for name in ("model_pause_btn", "third_pause_btn"):
++            try:
++                getattr(self, name).configure(text="暂停", state="disabled")
++            except Exception:
++                pass
+         try:
+             self.footer_cancel_btn.configure(state="normal", text="取消下载/安装")
++            self.footer_cancel_btn.pack_forget()
++            self.footer_pause_btn.pack_forget()
++        except Exception:
++            pass
++        try:
++            self.root.after(2500, lambda f=folder: self._purge_model_download(f) if f else None)
+         except Exception:
+             pass
+-        self.root.after(2500, lambda f=folder: self._purge_model_download(f) if f else None)
+ 
+     def _purge_model_download(self, folder):
+         """取消：只清这一次操作绑定的目录。本次新建 → 整棵删；已存在 → 只删临时件并收空目录。

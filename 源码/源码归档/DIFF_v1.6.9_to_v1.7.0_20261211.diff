@@ -1,0 +1,174 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.0\源码\源码归档\strata_launcher_v1.6.9_20261211.py	2026-12-11 19:01:32.117717500 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.0\strata_launcher.py	2026-12-11 19:30:09.051286200 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.6.9-portable"
++VERSION = "1.7.0-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -3669,6 +3669,17 @@
+             except Exception:
+                 pass
+         if self._paused and not self.busy:
++            # 暂停后又点取消 = 真的放弃这次下载：清掉当前目录的分段
++            folder = getattr(self, "_op_model_folder", None) or getattr(self, "last_model_folder", None)
++            self._pause_requested = False
++            self._paused = False
++            self._restart = None
++            if folder:
++                self._clear_paused(folder)
++                try:
++                    self._purge_model_download(folder)
++                except Exception:
++                    pass
+             if self._cleanup_active:
+                 self._cancel_cleanup_pending = True
+                 self._cleanup_cancelled()
+@@ -3704,6 +3715,17 @@
+                     except Exception:
+                         pass
+             self._append("\n[已请求取消，正在结束进程…]\n")
++            folder = getattr(self, "_op_model_folder", None)
++            if folder:
++                try:
++                    self._clear_paused(folder)
++                    self._purge_model_download(folder)
++                except Exception:
++                    pass
++                try:
++                    self.root.after(1500, lambda f=str(folder): self._purge_model_download(f))
++                except Exception:
++                    pass
+             self.status_var.set("正在取消…")
+             self.status_dot.configure(text_color=self.c["yellow"])
+ 
+@@ -3715,6 +3737,57 @@
+         self._cleanup_active = True
+         self._suppress_progress = False
+ 
++    def _mark_paused(self, folder: Path):
++        """暂停：在模型目录里落一个标记，重启/后续取消都能认出“这是用户要留的”。"""
++        try:
++            folder = Path(folder)
++            if folder.is_dir():
++                (folder / ".paused.json").write_text('{"paused": true}', encoding="utf-8")
++        except OSError:
++            pass
++
++    def _clear_paused(self, folder: Path):
++        try:
++            (Path(folder) / ".paused.json").unlink(missing_ok=True)
++        except OSError:
++            pass
++
++    def _purge_model_download(self, folder):
++        """取消：只清这一次操作绑定的目录。本次新建 → 整棵删；已存在 → 只删临时件并收空目录。
++        绝不扫描其它模型目录，暂停中的目录（.paused.json）不受影响。"""
++        folder = Path(folder)
++        if not folder.exists():
++            return
++        existed = None
++        for path, before in getattr(self, "_op_cleanup_targets", []):
++            if Path(path) == folder:
++                existed = before
++                break
++        if existed is False:
++            shutil.rmtree(folder, ignore_errors=True)
++            return
++        for f in folder.rglob("*"):
++            try:
++                if not f.is_file():
++                    continue
++                name = f.name.lower()
++                if name.endswith((".part", ".part.json", ".chunks", ".src", ".tmp", ".lock")):
++                    f.unlink(missing_ok=True)
++            except OSError:
++                pass
++        dirs = [d for d in folder.rglob("*") if d.is_dir()]
++        for d in sorted(dirs, key=lambda x: len(x.parts), reverse=True):
++            try:
++                d.rmdir()
++            except OSError:
++                pass
++        # 临时件删完后目录已空 -> 连目录一起删（“文件和文件夹都清掉”）
++        try:
++            if not any(f.is_file() for f in folder.rglob("*")):
++                shutil.rmtree(folder, ignore_errors=True)
++        except OSError:
++            pass
++
+     def _cleanup_cancelled(self):
+         if not self._cancel_cleanup_pending:
+             return
+@@ -3787,6 +3860,9 @@
+                 kill_tree(proc.pid)
+             except Exception:
+                 pass
++        folder = getattr(self, "_op_model_folder", None) or getattr(self, "last_model_folder", None)
++        if folder:
++            self._mark_paused(folder)
+ 
+     def _resume_operation(self):
+         if not self._paused or not self._restart:
+@@ -4594,6 +4670,7 @@
+             messagebox.showerror("错误", "请选择模型保存文件夹。")
+             return
+         folder = self._official_folder(mt, meta)
++        self._op_model_folder = folder
+         self._start_cleanup_tracking([folder], [root / "packs", self.strata_dir])
+         try:
+             folder.mkdir(parents=True, exist_ok=True)
+@@ -4865,6 +4942,10 @@
+             self.last_model_config = cfg
+             self.log_q.put(("refresh_versions",))
+             self.log_q.put(("pbar_stop", "model", 1.0))
++            try:
++                self._clear_paused(folder)
++            except Exception:
++                pass
+             self.log_q.put(("models_status", f"{label} 安装完成"))
+             self.log_q.put(("install_done", cfg, meta["model"]))
+         except DownloadCancelled:
+@@ -4875,7 +4956,16 @@
+                 self.log_q.put(("models_status", f"{label}：已暂停（分段已保留）"))
+             else:
+                 self._restart = None
+-                self.log_q.put(("models_status", f"{label}：已取消，已清除本次生成的文件"))
++                self._clear_paused(folder)
++                try:
++                    self._cleanup_cancelled()
++                except Exception:
++                    pass
++                try:
++                    self._purge_model_download(folder)
++                except Exception:
++                    pass
++                self.log_q.put(("models_status", f"{label}：已取消，已删除本次下载的文件"))
+         except Exception as exc:
+             self.log_q.put(("pbar_stop", "model", 0.0))
+             self.log_q.put(("models_status", f"{label} 失败：{exc}"))
+@@ -4979,6 +5069,7 @@
+         folder_text = (self.third_folder_var.get() or "").strip()
+         root = Path(self.models_root_var.get().strip() or self.models_root)
+         folder = Path(folder_text) if folder_text else root / self._safe(name)
++        self._op_model_folder = folder
+         self._start_cleanup_tracking([folder])
+         try:
+             folder.mkdir(parents=True, exist_ok=True)
+@@ -5031,7 +5122,12 @@
+                 self.log_q.put(("third_status", f"第三方模型 {name}：已暂停（分段保留，可恢复）"))
+             else:
+                 self._restart = None
+-                self.log_q.put(("third_status", f"第三方模型 {name}：已取消，已清除本次生成的文件"))
++                self._clear_paused(folder)
++                try:
++                    self._purge_model_download(folder)
++                except Exception:
++                    pass
++                self.log_q.put(("third_status", f"第三方模型 {name}：已取消，已删除本次下载的文件"))
+         except Exception as exc:
+             self.log_q.put(("pbar_stop", "third", 0.0))
+             self.log_q.put(("third_status", f"第三方模型下载失败：{exc}"))

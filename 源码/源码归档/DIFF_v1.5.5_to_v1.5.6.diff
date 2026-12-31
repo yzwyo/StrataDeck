@@ -1,0 +1,160 @@
+--- strata_launcher_v1.5.5.py
++++ strata_launcher_v1.5.6.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.5"
++VERSION = "1.5.6"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -1523,7 +1523,12 @@
+                                                fg_color=c["accent"], hover_color=c["accent_hover"],
+                                                text_color="#ffffff", font=self.f_small,
+                                                command=self._install_selected_updates, state="disabled")
+-        self.engine_update_btn.pack(side="left")
++        self.engine_update_btn.pack(side="left", padx=(0, 8))
++        self.engine_uninstall_btn = ctk.CTkButton(btns, text="卸载", width=76, height=34, corner_radius=8,
++                                                  fg_color=c["red"], hover_color=c["red_hover"],
++                                                  text_color="#ffffff", font=self.f_small,
++                                                  command=self._uninstall_selected_components, state="disabled")
++        self.engine_uninstall_btn.pack(side="left")
+ 
+         ctk.CTkLabel(wrap, text="Strata 安装（程序）", font=self.f_label,
+                      text_color=c["accent"], anchor="w").pack(anchor="w", pady=(4, 6))
+@@ -2540,15 +2545,23 @@
+                     sep = ":" if "control:" in low[:8] else "："
+                     text = text.split(sep, 1)[1].strip()
+                     low = text.lower()
++            installed = {
++                "engine": self._main_engine_ready,
++                "q4_lite": lambda: self._shape_engine_ready("qwen4-35b-a3b"),
++                "control": self._control_installed,
++                "terminal": lambda: self._strata_py().is_file(),
++            }.get(key, lambda: False)()
++            # 已安装的组件即使无更新，也允许勾选用于“卸载”；
++            # 未安装的引擎/Control 不自动勾选，避免一装 A 就自动勾 B。
++            can_check = available or (installed and key in ("engine", "q4_lite"))
+             cb.configure(text=f"{label}：{text}",
+-                         state=("normal" if available and not self.busy else "disabled"),
+-                         text_color=self.c["text"] if available else self.c["muted"])
+-            if available:
++                         state=("normal" if can_check and not self.busy else "disabled"),
++                         text_color=self.c["text"] if can_check else self.c["muted"])
++            if available and installed and key in ("engine", "control", "terminal"):
+                 var.set(True)
+-                if key == "q4_lite":       # 单独安装通道，默认不勾选，避免误点
+-                    var.set(False)
+             elif not self.busy:
+                 var.set(False)
++        self._refresh_uninstall_button()
+ 
+     def _refresh_update_button(self):
+         if not hasattr(self, "engine_update_btn"):
+@@ -2559,6 +2572,80 @@
+             for k in self.update_vars
+         )
+         self.engine_update_btn.configure(state="normal" if any_selected and not self.busy else "disabled")
++        self._refresh_uninstall_button()
++
++    def _refresh_uninstall_button(self):
++        if not hasattr(self, "engine_uninstall_btn"):
++            return
++        sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
++        can = (sel.get("engine") and self._main_engine_ready()) or (
++            sel.get("q4_lite") and self._shape_engine_ready("qwen4-35b-a3b"))
++        self.engine_uninstall_btn.configure(state="normal" if can and not self.busy else "disabled")
++
++    def _uninstall_selected_components(self):
++        if self.busy:
++            return
++        sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
++        targets = []
++        if sel.get("engine") and self._main_engine_ready():
++            v = self._main_engine_version()
++            if v:
++                targets.append(("主引擎", v))
++        if sel.get("q4_lite") and self._shape_engine_ready("qwen4-35b-a3b"):
++            v = self._q4_lite_version()
++            if v:
++                targets.append(("q4_lite", v))
++        if not targets:
++            messagebox.showinfo("提示", "请先勾选已安装的主引擎或 q4_lite。")
++            return
++        if sel.get("control") or sel.get("terminal"):
++            messagebox.showinfo("提示", "Control/Terminal 暂不提供启动器内官方卸载；本次只处理主引擎/q4_lite。")
++        names = "、".join(f"{n} {v}" for n, v in targets)
++        if not messagebox.askyesno(
++                "确认卸载",
++                f"将用官方 `strata components remove` 卸载：\n\n{names}\n\n"
++                f"会停止正在运行的服务，并清理空目录；模型和配置不会删除。继续吗？"):
++            return
++        was_running = self.running
++        if was_running:
++            self._stop(quiet=True)
++            time.sleep(0.8)
++        self._set_busy(True, "正在卸载所选引擎…")
++        threading.Thread(target=self._uninstall_components_worker,
++                         args=(targets, was_running), daemon=True).start()
++
++    def _uninstall_components_worker(self, targets: list, was_running: bool):
++        cancel = threading.Event()
++        self._op_cancel = cancel
++        ok = True
++        try:
++            for label, version in targets:
++                self.log_q.put(f"\n=== 官方卸载 {label} {version} ===\n")
++                code = stream_cmd(
++                    [str(self._python_exe()), str(self._strata_py()), "components", "remove", version,
++                     "--components-dir", str(self.components_dir), "--output", "human"],
++                    self.strata_dir, on_line=lambda s: self.log_q.put(s), env=self._cli_env(),
++                    timeout=600, cancel=cancel,
++                    on_proc=lambda p: setattr(self, "_op_proc", p))
++                if code != 0:
++                    ok = False
++                    self.log_q.put(("engine_status", f"{label} {version} 卸载失败（退出码 {code}）"))
++            self._clean_cancelled_update_artifacts()
++            self.log_q.put(("engine_status", "所选引擎已卸载" if ok else "卸载未完全成功，详见日志"))
++            self._engine_probe_worker()
++            self._engine_check_worker(manual=True)
++        except DownloadCancelled:
++            self.log_q.put(("engine_status", "卸载已取消"))
++        except Exception as exc:
++            self.log_q.put(("engine_status", f"卸载失败：{exc}"))
++            self.log_q.put(f"[错误] {exc}\n")
++        finally:
++            self._op_proc = None
++            self._op_cancel = None
++            self.log_q.put(("busy", False))
++            if was_running:
++                self.log_q.put(("restart_after_update",))
++            self.log_q.put(("updates_finished",))
+ 
+     def _install_selected_updates(self):
+         if self.busy:
+@@ -3941,6 +4028,24 @@
+         try:
+             names = [d.name for d in base.iterdir() if d.is_dir()]
+         except OSError:
++            return ""
++        if not names:
++            return ""
++        names.sort(key=version_key, reverse=True)
++        return names[0].split("-")[0]
++
++    def _control_installed(self) -> bool:
++        base = Path(self.components_dir) / "control"
++        try:
++            return base.is_dir() and any(d.is_dir() for d in base.iterdir())
++        except OSError:
++            return False
++
++    def _main_engine_version(self) -> str:
++        base = Path(self.components_dir) / "engine"
++        try:
++            names = [d.name for d in base.iterdir() if d.is_dir()]
++        except OSError:
+             return ""
+         if not names:
+             return ""

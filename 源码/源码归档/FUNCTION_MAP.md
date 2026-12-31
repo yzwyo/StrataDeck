@@ -202,3 +202,40 @@
 | 5278 | StrataLauncher | `_finish_model_install` |  |
 | 5328 | 模块 | `main` |  |
 | 5336 | 模块 | `selftest` |  |
+
+
+## v2.0.0 新增 / 重写函数（行号以 strata_launcher_v2.0.0_20270101.py 为准，可用 grep 定位）
+
+**家族化核心**
+- `_family_of_cfg(cfg)` / `profile_family(profile)` / `family_param_defs(family)` / `family_path_defs(family)` / `family_display(family)`：家族判定与参数/路径表分发（qwen4 / hy4 / dsv41 / main）
+- `PARAMS_HY4` / `PARAMS_DSV41` / `PARAMS_MAIN` / `PARAM_SETS`：各家族参数表（main 独立：port/max_context/prefill/kv）
+- `PATHS_HY4` / `PATHS_DSV41` / `PATHS_MAIN` / `PATH_SETS`：各家族路径字段
+- `build_run_config()`：按模板家族分支；Qwen4 走原逻辑 + user_args 管理，非 Qwen4 走 `_build_run_config_other`
+- `_build_run_config_other()`：非 Qwen4 只覆盖本家族参数/路径；path_flags 按家族写回；companion config 键双写（dsv41_engram/dsv41_dspark/dsv41_mmproj/hy4_engram）
+- `_apply_flag_with_user(args, user_args, flag, value)`：写 args 同时同步模板 user_args（防 serve merge 回退旧值）
+- `_list_remove_flag(items, flag)`：去 flag 及其值
+- `profile_from_config()` / `_profile_from_config_other()`：反解（非 Qwen4 读 --pack/--native|--model/--engram/--dspark-gguf/--mmproj + config 键）
+
+**家族化 UI**
+- `_build_tab_params()` + `_render_params_for_family(family)`：运行参数页按家族重建（combo_edit 可编辑下拉）
+- `_build_tab_paths()` + `_render_paths_for_family(family)`：模型与地址页按家族重建
+- `_load_selected()` / `_collect()`：按家族重建与合并（隐藏字段保留）
+
+**多引擎 / 新建**
+- `SHAPE_CHECK_KEYS`：引擎页 q4_lite / hy4 / dsv41 复选键
+- `_install_shape_in_worker(shape, cancel)`：按 shape 从官方 feed 安装/更新（替代 q4_lite 专用版）
+- `_shape_engine_version(shape)` / `_shape_engine_ready(family)`：shape 引擎版本与就绪（`shapes/<shape>/engine/<版本>` 存在）
+- `_engine_label_for_family(family)`：按家族给引擎名
+- `_ask_new_family()`：「新建」家族选择对话框（CTkToplevel 四选）
+- `OFFICIAL_BLANK_TEMPLATES`：hy4 / dsv41 / main 官方骨架模板（exe 用 component: 引用，args 预置必填 flag 占位）
+- `_unique_profile_name(base)`：新档案命名去重
+- `_new_profile()`：按家族生成（Qwen4 空白 / 其余骨架 + 引擎缺失提示不阻止）
+- `_start()` 启动前校验：非 qwen4 必填路径为空阻止（hy4: native+pack+tokenizer；dsv41/main: native+tokenizer）+ 存在性警告
+
+**2.0.0 收尾新增函数（2027-01-01）**
+- `detect_gpu_env()`：实测显卡检测（nvidia-smi 读显卡名/驱动/计算能力，驱动 ≥580 → cuda13、≥525 → cuda12；回落 WMI 显卡名判断 AMD→hip / Intel→sycl）
+- `_pick_feed_entry_for_env(entries, env)`：按实测环境选包（不强制偏向 cuda13）
+- `_effective_gpu_env(refresh=False)`：实测优先，检测不出回落 engine_reported（带缓存）
+- `_env_repair()` / `_env_repair_worker(env)`：引擎页「环境修复（换显卡后重装引擎）」按钮与重装流程（q4_lite 必装 + 已装 hy4/dsv41/主引擎）
+- `_ask_new_family()`：「新建」家族选择对话框（CTkToplevel，四选）
+- `_unique_profile_name(base)`：新档案命名去重（新模型 2/3/…）

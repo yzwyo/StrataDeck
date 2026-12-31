@@ -1,0 +1,117 @@
+--- strata_launcher_v1.5.2.py
++++ strata_launcher_v1.5.3.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.2"
++VERSION = "1.5.3"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -2547,29 +2547,23 @@
+         if self._python_exe() is None or not self._strata_py().is_file():
+             messagebox.showerror("错误", "请先安装 Strata Terminal，或指定已有程序目录。")
+             return
+-        sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
++        raw_sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
+         choices = (self.update_info or {}).get("choices") or {}
+-        sel = {k: v and (choices.get(k) or {}).get("available") for k, v in sel.items()}
+-        # q4_lite 不在 update --check 的 shape 列表里，它通过官方安装通道单独处理
+-        if sel.get("q4_lite") and "q4_lite" not in choices:
++        sel = {k: v and (choices.get(k) or {}).get("available") for k, v in raw_sel.items()}
++        # q4_lite 可能不在 update --check 的 shape 列表里，但复选框仍要可安装
++        if raw_sel.get("q4_lite") and "q4_lite" not in choices:
+             sel["q4_lite"] = True
+         if not any(sel.values()):
+             messagebox.showinfo("提示", "请至少勾选一个可更新的项目。")
+             return
+-        if sel.get("q4_lite"):
+-            if any(sel.get(k) for k in ("engine", "control", "terminal")):
+-                messagebox.showinfo("提示", "q4_lite 请单独勾选安装/更新，避免与主引擎、Control 混在一起。")
+-                return
+-            if hasattr(self, "engine_dl_choice"):
+-                self.engine_dl_choice.set("q4_lite（Qwen4 专用）")
+-            self._download_engine_from_repo()
+-            return
+         if sel.get("terminal") and not (self.update_info.get("terminal") or {}).get("repo"):
+             messagebox.showerror("无法更新 Terminal", "当前 Strata 不是 Git 检出，请用官方安装器更新程序。")
+             return
+         parts = []
+         if sel.get("engine"):
+             parts.append("引擎")
++        if sel.get("q4_lite"):
++            parts.append("q4_lite")
+         if sel.get("control"):
+             parts.append("Control")
+         if sel.get("terminal"):
+@@ -2585,6 +2579,41 @@
+         self._restart = None
+         threading.Thread(target=self._selected_update_worker, args=(was_running, sel), daemon=True).start()
+ 
++    def _install_q4_lite_in_worker(self, cancel: threading.Event) -> int:
++        """在“更新/安装选中项”线程里同步安装 q4_lite，供单选和混选共用。"""
++        feed = self._fetch_feed()
++        node = feed.get("shape_engines") or {}
++        shapes = node.get("packages") if isinstance(node, dict) else node
++        backend = self.engine_reported.get("backend") or "cuda"
++        variant = self.engine_reported.get("variant") or ""
++        entry = self._pick_feed_entry([e for e in (shapes or []) if e.get("shape") == "q4_lite"], backend, variant)
++        if not entry:
++            self.log_q.put(("engine_status", "官方 feed 中没有匹配的 q4_lite 包"))
++            return 1
++        url = entry.get("url") or ""
++        if url and not url.startswith(("http://", "https://")):
++            url = urllib.parse.urljoin(OFFICIAL_FEED, url)
++        self.log_q.put(f"[q4_lite] 官方地址：{url}\n")
++        work = RUN_DIR / "downloads"; work.mkdir(parents=True, exist_ok=True)
++        dest = work / Path(urllib.parse.urlparse(url).path).name
++        total = int(entry.get("size") or 0)
++        def progress(done, tot):
++            pct = (done / tot) * 0.8 if tot else 0.0
++            self.log_q.put(("progress", "engine", pct,
++                            f"q4_lite：{human_size(done)} / {human_size(tot or total)}"))
++        concurrent_download(url, dest, progress=progress, cancel=cancel, segments=4, retries=3,
++                            sha256=entry.get("sha256") or None)
++        if cancel.is_set():
++            raise DownloadCancelled("cancelled")
++        self.log_q.put(f"[q4_lite] 下载完成：{dest}\n正在安装…\n")
++        code = stream_cmd(
++            [str(self._python_exe()), str(self._strata_py()), "components", "install-file", str(dest),
++             "--components-dir", str(self.components_dir), "--output", "jsonl"],
++            self.strata_dir, on_line=lambda s: self.log_q.put(s), env=self._cli_env(),
++            timeout=1800, cancel=cancel)
++        self._clean_downloads()
++        return code
++
+     def _selected_update_worker(self, was_running: bool, sel: dict):
+         cancel = threading.Event()
+         self._op_cancel = cancel
+@@ -2616,6 +2645,14 @@
+                         if code != 0:
+                             ok = False
+                             self.log_q.put(("engine_status", f"Terminal 依赖更新失败（pip 退出码 {code}）"))
++            if sel.get("q4_lite") and not cancel.is_set():
++                self.log_q.put("\n=== 安装/更新 q4_lite（Qwen4 专用）===\n")
++                code = self._install_q4_lite_in_worker(cancel)
++                if cancel.is_set():
++                    raise DownloadCancelled("cancelled")
++                if code != 0:
++                    ok = False
++                    self.log_q.put(("engine_status", f"q4_lite 安装失败（退出码 {code}）"))
+             if (sel.get("engine") or sel.get("control")) and not cancel.is_set():
+                 cmd = [str(self._python_exe()), str(self._strata_py()), "update", "--yes", "--output", "jsonl"] + self._components_arg()
+                 if not sel.get("engine"):
+@@ -2798,6 +2835,12 @@
+         if isinstance(app, dict):
+             consider("桌面应用（需单独更新）", app, installable=False)
+ 
++        # q4_lite 未安装时，官方 update --check 不会返回 shape 行；补一个可安装项，
++        # 让更新卡和摘要都能看到它。
++        if not self._shape_engine_ready("qwen4-35b-a3b"):
++            choices.setdefault("q4_lite", {"available": True, "text": "未安装（可从官方仓库安装）"})
++            if "q4_lite" not in " ".join(updates):
++                updates.append("q4_lite：未安装（可从官方仓库安装）")
+         info = {
+             "status": "available" if updates else "current",
+             "installed": (eng.get("installed") or {}).get("version") if isinstance(eng.get("installed"), dict) else eng.get("installed"),

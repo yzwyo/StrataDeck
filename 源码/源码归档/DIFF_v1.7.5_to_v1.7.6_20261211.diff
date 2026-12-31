@@ -1,0 +1,68 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.5\源码\源码归档\strata_launcher_v1.7.5_20261211.py	2026-12-11 20:15:24.328996500 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.5\strata_launcher.py	2026-12-11 20:58:04.887256500 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.5-portable"
++VERSION = "1.7.6-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -726,6 +726,24 @@
+     return UA_BROWSER if source == "modelscope" else UA_DEFAULT
+ 
+ 
++def _part_real_bytes(part: Path) -> int:
++    """`.part` 的真实已下载字节：有 meta 取分段之和（预分配文件的长度不可信），否则取文件长度。"""
++    part = Path(part)
++    meta = part.with_name(part.name + ".json")
++    if meta.is_file():
++        try:
++            d = json.loads(meta.read_text(encoding="utf-8"))
++            segs = d.get("segments") or []
++            if segs:
++                return int(sum(segs))
++        except Exception:
++            pass
++    try:
++        return part.stat().st_size if part.exists() else 0
++    except OSError:
++        return 0
++
++
+ def http_download(url: str, dest: Path, progress=None, cancel: threading.Event | None = None,
+                   retries: int = 3, sha256: str | None = None, ua: str | None = None) -> Path:
+     """支持断点续传的单文件下载（官方地址直连；.part 完成后改名）。"""
+@@ -747,7 +765,14 @@
+     attempt = 0
+     while True:
+         try:
+-            have = part.stat().st_size if part.exists() else 0
++            have = _part_real_bytes(part)
++            # 预分配的 .part 长度大于真实字节：截到真实位置，避免 Range 越界被服务端当整文件返回
++            try:
++                if part.exists() and part.stat().st_size > have:
++                    with open(part, "r+b") as _f:
++                        _f.truncate(have)
++            except OSError:
++                pass
+             headers = {"User-Agent": ua or UA_DEFAULT, "Accept": "*/*"}
+             if have:
+                 headers["Range"] = f"bytes={have}-"
+@@ -1025,7 +1050,14 @@
+             with lock:
+                 done[idx] = d
+             report()
+-        concurrent_download(url, dest, progress=p, cancel=cancel, segments=segments,
++        seg = segments
++        meta = Path(dest).with_name(Path(dest).name + ".part.json")
++        if meta.is_file():
++            try:
++                seg = int(json.loads(meta.read_text(encoding="utf-8")).get("seg_count") or segments)
++            except Exception:
++                seg = segments
++        concurrent_download(url, dest, progress=p, cancel=cancel, segments=seg,
+                             sha256=sha, ua=ua)
+         with lock:
+             done[idx] = totals[idx] or dest.stat().st_size

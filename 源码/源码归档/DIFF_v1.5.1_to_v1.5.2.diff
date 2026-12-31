@@ -1,0 +1,134 @@
+--- strata_launcher_v1.5.1.py
++++ strata_launcher_v1.5.2.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.1"
++VERSION = "1.5.2"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -1519,7 +1519,7 @@
+                                                 text_color=c["text"], font=self.f_small,
+                                                 command=lambda: self._start_engine_check(manual=True))
+         self.engine_refresh_btn.pack(side="left", padx=(0, 8))
+-        self.engine_update_btn = ctk.CTkButton(btns, text="更新选中项", width=130, height=34, corner_radius=8,
++        self.engine_update_btn = ctk.CTkButton(btns, text="更新/安装选中项", width=130, height=34, corner_radius=8,
+                                                fg_color=c["accent"], hover_color=c["accent_hover"],
+                                                text_color="#ffffff", font=self.f_small,
+                                                command=self._install_selected_updates, state="disabled")
+@@ -2519,6 +2519,8 @@
+                 ch = choices.get(key) or {}
+             available = bool(ch.get("available"))
+             text = str(ch.get("text") or "无更新")
++            if key == "control" and text.lower().startswith("control:"):
++                text = text.split(":", 1)[1].strip()
+             cb.configure(text=f"{label}：{text}",
+                          state=("normal" if available and not self.busy else "disabled"),
+                          text_color=self.c["text"] if available else self.c["muted"])
+@@ -2579,7 +2581,7 @@
+         if was_running:
+             self._stop(quiet=True)
+             time.sleep(0.8)
+-        self._set_busy(True, "正在更新选中项…")
++        self._set_busy(True, "正在更新/安装选中项…")
+         self._restart = None
+         threading.Thread(target=self._selected_update_worker, args=(was_running, sel), daemon=True).start()
+ 
+@@ -2636,8 +2638,14 @@
+             self._engine_probe_worker()
+             self._engine_check_worker(manual=True)
+         except DownloadCancelled:
+-            self.log_q.put(("engine_status", "更新已取消"))
++            if self._pause_requested:
++                self.log_q.put(("engine_status", "更新已暂停（保留 .part）"))
++            else:
++                self._clean_cancelled_update_artifacts()
++                self.log_q.put(("engine_status", "更新已取消，已清除本次下载缓存"))
+         except Exception as exc:
++            if cancel.is_set() and not self._pause_requested:
++                self._clean_cancelled_update_artifacts()
+             self.log_q.put(("engine_status", f"更新失败：{exc}"))
+             self.log_q.put(f"[错误] {exc}\n")
+         finally:
+@@ -3260,6 +3268,39 @@
+         except OSError:
+             pass
+ 
++    def _clean_cancelled_update_artifacts(self, comp_dir=None):
++        """取消更新时清掉本次下载缓存和空目录；暂停时不要调用。"""
++        comp = Path(comp_dir or self.components_dir)
++        partial = comp / ".updates" / "partial"
++        if partial.is_dir():
++            for child in list(partial.iterdir()):
++                try:
++                    if child.is_dir():
++                        shutil.rmtree(child, ignore_errors=True)
++                    else:
++                        child.unlink(missing_ok=True)
++                except OSError:
++                    pass
++        # 只删空目录：不碰已安装的 engine/control/version
++        for base in (comp / "shapes", comp / "engine", comp / "control"):
++            if not base.is_dir():
++                continue
++            try:
++                dirs = sorted([p for p in base.rglob("*") if p.is_dir()], key=lambda p: len(p.parts), reverse=True)
++            except OSError:
++                continue
++            for d in dirs:
++                try:
++                    d.rmdir()          # 非空会抛 OSError，正好保留已安装内容
++                except OSError:
++                    pass
++        for lock in (comp / ".updates" / "update.lock",):
++            try:
++                if lock.is_file() and lock.stat().st_size == 0:
++                    lock.unlink(missing_ok=True)
++            except OSError:
++                pass
++
+     def _detect_terminal(self, root: Path) -> Path | None:
+         terminal = Path(root) / "terminal"
+         cur = terminal / "current"
+@@ -3518,11 +3559,15 @@
+                         self.log_q.put(("engine_status", "引擎下载已暂停"))
+                     else:
+                         self._restart = None
++                        self._clean_cancelled_update_artifacts(comp)
++                        self._clean_downloads()
+                         self.log_q.put("[下载已取消]\n")
+-                        self.log_q.put(("engine_status", "引擎下载已取消"))
++                        self.log_q.put(("engine_status", "引擎下载已取消，已清除本次下载缓存"))
+                     return
+                 url = entry.get("url") or ""
+-                if url.startswith("/"):
++                if url and not url.startswith(("http://", "https://")):
++                    # feed 里的 shape 包常用相对文件名，必须以 feed URL 为 base 解析；
++                    # 否则 urlopen 会报 unknown url type: strata-q4-lite-...tar.gz
+                     url = urllib.parse.urljoin(OFFICIAL_FEED, url)
+                 self.log_q.put(f"[{label}] 官方地址：{url}\n")
+                 dest = RUN_DIR / "downloads" / Path(urllib.parse.urlparse(url).path).name
+@@ -3552,7 +3597,9 @@
+                         self.log_q.put(("engine_status", "引擎安装已暂停"))
+                     else:
+                         self._restart = None
+-                        self.log_q.put(("engine_status", "引擎安装已取消"))
++                        self._clean_cancelled_update_artifacts(comp)
++                        self._clean_downloads()
++                        self.log_q.put(("engine_status", "引擎安装已取消，已清除本次下载缓存"))
+                     return
+                 if code != 0:
+                     self.log_q.put(("engine_status", f"{label} 安装失败（退出码 {code}）"))
+@@ -3571,7 +3618,9 @@
+                 self.log_q.put(("engine_status", "引擎下载已暂停"))
+             else:
+                 self._restart = None
+-                self.log_q.put(("engine_status", "引擎下载已取消"))
++                self._clean_cancelled_update_artifacts(comp)
++                self._clean_downloads()
++                self.log_q.put(("engine_status", "引擎下载已取消，已清除本次下载缓存"))
+         except Exception as exc:
+             self.log_q.put(("engine_status", f"引擎下载/安装失败：{exc}"))
+             self.log_q.put(f"[错误] {exc}\n")

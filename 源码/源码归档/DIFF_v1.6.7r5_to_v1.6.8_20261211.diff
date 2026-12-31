@@ -1,0 +1,111 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.6.8\源码\源码归档\strata_launcher_v1.6.7r5_20261211.py	2026-12-11 15:27:14.757359400 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.8\strata_launcher.py	2026-12-11 18:19:10.922001600 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.6.7-portable"
++VERSION = "1.6.8-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -762,7 +762,7 @@
+                     done = have
+                     while True:
+                         if cancel is not None and cancel.is_set():
+-                            raise RuntimeError("cancelled")
++                            raise DownloadCancelled("cancelled")
+                         chunk = resp.read(1024 * 1024)
+                         if not chunk:
+                             break
+@@ -968,16 +968,47 @@
+     return dest
+ 
+ 
++def _probe_or_cancel(url: str, timeout: float, ua, stop: "threading.Event"):
++    """探测远端大小，但取消信号优先：探测在后台线程里跑，主线程轮询取消。"""
++    box = {}
++
++    def work():
++        try:
++            box["r"] = _probe_remote(url, timeout=timeout, ua=ua)
++        except Exception as exc:      # 探测失败由调用方按“未知大小”处理
++            box["e"] = exc
++
++    t = threading.Thread(target=work, daemon=True)
++    t.start()
++    end = time.time() + timeout + 1
++    while t.is_alive():
++        if stop is not None and stop.is_set():
++            raise DownloadCancelled("cancelled")
++        if time.time() > end:
++            break
++        t.join(0.1)
++    if stop is not None and stop.is_set():
++        raise DownloadCancelled("cancelled")
++    if "e" in box:
++        raise box["e"]
++    return box.get("r", (None, False))
++
++
+ def parallel_download_files(items: list, progress=None, cancel: threading.Event | None = None,
+                             file_workers: int = 3, segments: int = 4,
+                             sha256s: list | None = None, ua: str | None = None) -> list:
+     """多个文件并发下载；每个文件内部再分段并发。items = [(url, dest)]。"""
+     if not items:
+         return []
++    # 取消信号要在“探测阶段”就生效：原来先串行探测 4 个文件（每个最多 20 s），
++    # 这段时间点取消毫无反应，探测完还照样开始下，最后以 SSL 错误收场。
++    stop = cancel if cancel is not None else threading.Event()
+     totals = [0] * len(items)
+     for i, (url, _dest) in enumerate(items):
++        if stop.is_set():
++            raise DownloadCancelled("cancelled")
+         try:
+-            total, _ranges = _probe_remote(url, timeout=20, ua=ua)
++            total, _ranges = _probe_or_cancel(url, 15, ua, stop)
+             totals[i] = int(total or 0)
+         except Exception:
+             totals[i] = 0
+@@ -1001,12 +1032,26 @@
+         report()
+ 
+     from concurrent.futures import ThreadPoolExecutor
++    # 取消要“立刻生效”：共用同一个取消信号，任一文件中止后其余文件也停，且不再等待它们下完
+     results = []
+-    with ThreadPoolExecutor(max_workers=max(1, min(file_workers, len(items)))) as pool:
++    pool = ThreadPoolExecutor(max_workers=max(1, min(file_workers, len(items))))
++    try:
+         futures = [pool.submit(one, i, url, dest, (sha256s[i] if sha256s else None))
+                    for i, (url, dest) in enumerate(items)]
+         for f in futures:
+-            results.append(f.result())
++            if stop.is_set():
++                raise DownloadCancelled("cancelled")
++            try:
++                results.append(f.result())
++            except BaseException:
++                stop.set()
++                for other in futures:
++                    other.cancel()
++                raise
++    finally:
++        pool.shutdown(wait=False, cancel_futures=True)
++    if stop.is_set():
++        raise DownloadCancelled("cancelled")
+     return results
+ 
+ 
+@@ -4570,8 +4615,11 @@
+             args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
+                     "--gguf-dir", str(folder), "--data-dir", str(root), "--yes", "--no-start", "--output", "human"]
+         else:
++            # setup 也要按界面选择的源走：它内部抓 MTP 草稿层（mtp_fetch）时同样受这个参数影响。
++            # 写死 huggingface 会让 MTP 去连被墙的 huggingface.co，草稿层永远装不上。
++            setup_source = "modelscope" if source == "modelscope" else "huggingface"
+             args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
+-                    "--data-dir", str(root), "--models-dir", str(folder), "--source", "huggingface",
++                    "--data-dir", str(root), "--models-dir", str(folder), "--source", setup_source,
+                     "--yes", "--no-start", "--output", "human"]
+         try:
+             want_mtp = str(self.param_vars.get("drafting").get() or "").strip().lower() == "mtp"

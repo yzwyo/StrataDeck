@@ -1,0 +1,80 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.1\源码\源码归档\strata_launcher_v1.7.0_20261211.py	2026-12-11 19:30:09.051286200 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.1\strata_launcher.py	2026-12-11 19:41:21.601448000 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.0-portable"
++VERSION = "1.7.1-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -752,7 +752,7 @@
+             if have:
+                 headers["Range"] = f"bytes={have}-"
+             req = urllib.request.Request(url, headers=headers)
+-            with urllib.request.urlopen(req, timeout=60) as resp:
++            with urllib.request.urlopen(req, timeout=10) as resp:
+                 length = resp.headers.get("Content-Length")
+                 total = int(length) + have if length is not None else None
+                 if resp.status == 200 and have:
+@@ -904,7 +904,7 @@
+                 req = urllib.request.Request(url, headers={
+                     "User-Agent": ua or UA_DEFAULT, "Accept": "*/*",
+                     "Range": f"bytes={pos}-{end}"})
+-                with urllib.request.urlopen(req, timeout=60) as resp:
++                with urllib.request.urlopen(req, timeout=10) as resp:
+                     if resp.status != 206:
+                         raise RuntimeError("服务器未按 Range 返回")
+                     with open(part, "r+b") as f:
+@@ -3715,6 +3715,14 @@
+                     except Exception:
+                         pass
+             self._append("\n[已请求取消，正在结束进程…]\n")
++            try:
++                self.footer_cancel_btn.configure(state="disabled", text="正在取消…")
++            except Exception:
++                pass
++            try:
++                self.root.after(6000, self._force_finish_cancel)
++            except Exception:
++                pass
+             folder = getattr(self, "_op_model_folder", None)
+             if folder:
+                 try:
+@@ -3752,6 +3760,35 @@
+         except OSError:
+             pass
+ 
++    def _force_finish_cancel(self):
++        """取消 6 秒后仍未收尾：强制把界面与状态复位，并再清一次目录（线程若还活着也只写临时件）。"""
++        if not self.busy:
++            try:
++                self.footer_cancel_btn.configure(state="normal", text="取消下载/安装")
++            except Exception:
++                pass
++            return
++        folder = getattr(self, "_op_model_folder", None) or getattr(self, "last_model_folder", None)
++        if folder:
++            self._clear_paused(folder)
++            try:
++                self._purge_model_download(folder)
++            except Exception:
++                pass
++        self._op_cancel = None
++        self._pause_requested = False
++        self._paused = False
++        self._restart = None
++        self.log_q.put(("busy", False))
++        self.log_q.put(("pbar_stop", "model", 0.0))
++        self.log_q.put(("model_status", "已取消，已删除本次下载的文件"))
++        self.log_q.put(("models_status", "已取消，已删除本次下载的文件"))
++        try:
++            self.footer_cancel_btn.configure(state="normal", text="取消下载/安装")
++        except Exception:
++            pass
++        self.root.after(2500, lambda f=folder: self._purge_model_download(f) if f else None)
++
+     def _purge_model_download(self, folder):
+         """取消：只清这一次操作绑定的目录。本次新建 → 整棵删；已存在 → 只删临时件并收空目录。
+         绝不扫描其它模型目录，暂停中的目录（.paused.json）不受影响。"""

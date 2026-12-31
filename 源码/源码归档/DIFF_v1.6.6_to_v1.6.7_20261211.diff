@@ -1,0 +1,113 @@
+--- E:\test\备份\StrataLauncher_Portable_FullStrata_v1.6.5_before_relpaths_20261211_0300\strata_launcher.py	2026-12-11 02:29:10.723133600 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.5\strata_launcher.py	2026-12-11 02:57:07.867654400 +0800
+@@ -1,5 +1,5 @@
+ # -*- coding: utf-8 -*-
+-"""Strata 模型启动管理器 v1.6.6-portable（签名 yzwyo）
++"""Strata 模型启动管理器 v1.6.7-portable（签名 yzwyo）
+ 
+ 功能：
+   * 选择模型（profile）、指定路径、调整运行参数、一键启动/停止 Strata 服务；
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.6.6-portable"
++VERSION = "1.6.7-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -72,6 +72,62 @@
+     return p if p.is_absolute() else (BASE / p)
+ 
+ 
++def to_portable(value) -> str:
++    """存盘用：BASE 目录内的路径转成相对路径（runtime/models/...），BASE 外保持绝对。"""
++    raw = str(value or "").strip()
++    if not raw:
++        return ""
++    try:
++        if Path(raw).is_absolute():
++            base = str(BASE).rstrip("\\/")
++            full = raw.replace("/", "\\")
++            if os.path.normcase(full).startswith(os.path.normcase(base) + "\\"):
++                return Path(full[len(base) + 1:]).as_posix()
++            return raw
++        return Path(raw).as_posix()
++    except Exception:
++        return raw
++
++
++def from_portable(value) -> str:
++    """读盘用：相对路径按 BASE 解析成绝对；已经是绝对的保持原样。"""
++    raw = str(value or "").strip()
++    if not raw:
++        return ""
++    try:
++        p = Path(raw.replace("/", os.sep))
++        return str(p if p.is_absolute() else (BASE / p))
++    except Exception:
++        return raw
++
++
++#: profile.paths 里需要相对化的键（顺序即 PATHS 顺序）
++PROFILE_PATH_KEYS = ("pack", "native", "ple", "ple_hires", "expert_profile",
++                     "tokenizer", "mmproj", "mtp", "dflash2")
++#: settings 里需要相对化的键
++SETTINGS_PATH_KEYS = ("strata_dir", "components_dir", "models_root", "strata_root")
++
++
++def profile_to_portable(p: dict) -> dict:
++    q = json.loads(json.dumps(p))
++    if str(q.get("config", "")).strip():
++        q["config"] = to_portable(q["config"])
++    paths = q.get("paths") or {}
++    q["paths"] = {k: (to_portable(paths.get(k, "")) if k in PROFILE_PATH_KEYS else paths.get(k, ""))
++                  for k in paths}
++    return q
++
++
++def profile_to_local(p: dict) -> dict:
++    q = json.loads(json.dumps(p))
++    if str(q.get("config", "")).strip():
++        q["config"] = from_portable(q["config"])
++    paths = q.get("paths") or {}
++    q["paths"] = {k: (from_portable(paths.get(k, "")) if k in PROFILE_PATH_KEYS else paths.get(k, ""))
++                  for k in paths}
++    return q
++
++
+ def _appdata_strata() -> Path:
+     return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Strata"
+ 
+@@ -399,7 +455,11 @@
+ 
+ 
+ def save_settings(s: dict) -> None:
+-    SETTINGS_FILE.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
++    out = dict(s)
++    for k in SETTINGS_PATH_KEYS:
++        if str(out.get(k, "")).strip():
++            out[k] = to_portable(out[k])
++    SETTINGS_FILE.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+ 
+ 
+ def load_profiles() -> list[dict]:
+@@ -407,7 +467,7 @@
+         try:
+             data = json.loads(PROFILES_FILE.read_text(encoding="utf-8-sig"))
+             if isinstance(data.get("profiles"), list) and data["profiles"]:
+-                return data["profiles"]
++                return [profile_to_local(p) for p in data["profiles"]]
+         except Exception:
+             pass
+     return [json.loads(json.dumps(p)) for p in DEFAULT_PROFILES]
+@@ -415,7 +475,8 @@
+ 
+ def save_profiles(profiles: list[dict]) -> None:
+     tmp = PROFILES_FILE.with_suffix(".json.tmp")
+-    tmp.write_text(json.dumps({"profiles": profiles}, ensure_ascii=False, indent=2), encoding="utf-8")
++    tmp.write_text(json.dumps({"profiles": [profile_to_portable(p) for p in profiles]},
++                              ensure_ascii=False, indent=2), encoding="utf-8")
+     os.replace(tmp, PROFILES_FILE)
+ 
+ 

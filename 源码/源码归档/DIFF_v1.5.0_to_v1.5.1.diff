@@ -1,0 +1,146 @@
+--- strata_launcher_v1.5.0.py
++++ strata_launcher_v1.5.1.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.0"
++VERSION = "1.5.1"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -1492,12 +1492,16 @@
+         self.engine_check_lb = ctk.CTkLabel(card, text=self.engine_check_text, font=self.f_small,
+                                             text_color=c["muted"], anchor="w", wraplength=840, justify="left")
+         self.engine_check_lb.pack(anchor="w", padx=14, pady=(2, 6))
++        ctk.CTkLabel(card,
++                     text="引擎二选一：q4_lite → Qwen4-35B-A3B；主引擎 → Qwen3.8-Flash-Next / Qwen3.6-35B-A3B",
++                     font=self.f_small, text_color=c["muted"], anchor="w", justify="left",
++                     wraplength=840).pack(anchor="w", padx=14, pady=(0, 6))
+ 
+         choices = ctk.CTkFrame(card, fg_color="transparent")
+         choices.pack(fill="x", padx=14, pady=(0, 4))
+         self.update_vars = {}
+         self.update_checks = {}
+-        for key, label in (("engine", "引擎"), ("control", "Control"), ("terminal", "Terminal 程序")):
++        for key, label in (("engine", "引擎"), ("q4_lite", "q4_lite"), ("control", "Control"), ("terminal", "Terminal 程序")):
+             var = tk.BooleanVar(value=False)
+             cb = ctk.CTkCheckBox(choices, text=label + "（未检查）", variable=var,
+                                  font=self.f_small, checkbox_width=18, checkbox_height=18,
+@@ -2502,13 +2506,17 @@
+         if not hasattr(self, "update_checks"):
+             return
+         choices = (info or {}).get("choices") or {}
+-        labels = {"engine": "引擎", "control": "Control", "terminal": "Terminal 程序"}
++        labels = {"engine": "引擎", "q4_lite": "q4_lite", "control": "Control", "terminal": "Terminal 程序"}
+         for key, label in labels.items():
+             cb = self.update_checks.get(key)
+             var = self.update_vars.get(key)
+             if cb is None or var is None:
+                 continue
+-            ch = choices.get(key) or {}
++            if key == "q4_lite" and key not in choices:
++                installed = self._shape_engine_ready("qwen4-35b-a3b")
++                ch = {"available": True, "text": "已安装（可更新）" if installed else "未安装（可从官方仓库安装）"}
++            else:
++                ch = choices.get(key) or {}
+             available = bool(ch.get("available"))
+             text = str(ch.get("text") or "无更新")
+             cb.configure(text=f"{label}：{text}",
+@@ -2516,6 +2524,8 @@
+                          text_color=self.c["text"] if available else self.c["muted"])
+             if available:
+                 var.set(True)
++                if key == "q4_lite":       # 单独安装通道，默认不勾选，避免误点
++                    var.set(False)
+             elif not self.busy:
+                 var.set(False)
+ 
+@@ -2538,9 +2548,20 @@
+         sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
+         choices = (self.update_info or {}).get("choices") or {}
+         sel = {k: v and (choices.get(k) or {}).get("available") for k, v in sel.items()}
++        # q4_lite 不在 update --check 的 shape 列表里，它通过官方安装通道单独处理
++        if sel.get("q4_lite") and "q4_lite" not in choices:
++            sel["q4_lite"] = True
+         if not any(sel.values()):
+             messagebox.showinfo("提示", "请至少勾选一个可更新的项目。")
+             return
++        if sel.get("q4_lite"):
++            if any(sel.get(k) for k in ("engine", "control", "terminal")):
++                messagebox.showinfo("提示", "q4_lite 请单独勾选安装/更新，避免与主引擎、Control 混在一起。")
++                return
++            if hasattr(self, "engine_dl_choice"):
++                self.engine_dl_choice.set("q4_lite（Qwen4 专用）")
++            self._download_engine_from_repo()
++            return
+         if sel.get("terminal") and not (self.update_info.get("terminal") or {}).get("repo"):
+             messagebox.showerror("无法更新 Terminal", "当前 Strata 不是 Git 检出，请用官方安装器更新程序。")
+             return
+@@ -3825,8 +3846,7 @@
+         source = dict(MODEL_SOURCES).get(self.model_source_var.get(), "huggingface")
+         direct_spec = DIRECT_SPECS.get((mt, meta["model"]))
+         direct = source in ("official-direct", "huggingface", "hf-mirror") and (
+-            direct_spec is not None or
+-            (meta["family"] == "qwen4-35b-a3b" and meta["model"] in QWEN4_GGUF_BUILDS))
++            direct_spec is not None or meta["family"] == "qwen4-35b-a3b")
+         if direct and direct_spec is not None:
+             # 主引擎模型：直链先下到 folder，安装用官方 --gguf-dir 读取
+             args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
+@@ -3858,8 +3878,56 @@
+                              args=(args, mt, meta, mode, env), daemon=True).start()
+ 
+ 
++    def _qwen4_strata_items(self, meta: dict, folder: Path, source: str = "official-direct") -> list:
++        """Compact / Balanced / Ultra 是 .strata 构建：主文件 + PLE + MTP（+ 视觉）。"""
++        python = self._python_exe()
++        model = meta["model"]
++        script = (
++            "import json;"
++            "from strata_control import qwen4_family as Q;"
++            f"b={model!r};"
++            "print(json.dumps({'model_file':Q.MODEL_FILES[b],'files':Q.FILES,'remote':Q.REMOTE_NAMES,"
++            "'source':(Q.sources()[0].get('base') if Q.sources() else '')}))"
++        )
++        done = subprocess.run([str(python), "-c", script], cwd=str(self.strata_dir),
++                              env=self._cli_env(), capture_output=True, text=True,
++                              encoding="utf-8", errors="replace", timeout=90,
++                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
++        data = None
++        for line in reversed((done.stdout or "").strip().splitlines()):
++            if line.strip().startswith("{"):
++                try:
++                    data = json.loads(line); break
++                except Exception:
++                    continue
++        if not data or not data.get("source"):
++            raise RuntimeError((done.stderr or done.stdout or "无法生成 .strata 官方直链").strip()[-300:])
++        base = data["source"].rstrip("/")
++        if source == "hf-mirror":
++            base = base.replace("huggingface.co", "hf-mirror.com")
++        files = data["files"]
++        remote = data.get("remote") or {}
++        names = [data["model_file"]]
++        engram = (self.param_vars.get("engram").get() if hasattr(self, "param_vars") else "") or ""
++        names.append("Qwen4-35B-A3B-PLE-Q8_0.gguf" if "q8_0" in engram.lower() else "Qwen4-35B-A3B-PLE-Q4.gguf")
++        names.append("Qwen4-35B-A3B-MTP.strata")
++        vision = (self.param_vars.get("vision").get() if hasattr(self, "param_vars") else "") or "off"
++        if vision.lower() == "on":
++            names.append("Qwen4-35B-A3B-Vision.strata")
++        target = Path(folder); target.mkdir(parents=True, exist_ok=True)
++        items = []
++        for name in names:
++            if name not in files:
++                continue
++            size, sha = files[name]
++            url = f"{base}/{remote.get(name, name)}"
++            items.append((url, target / name, sha, int(size)))
++        return items
++
+     def _qwen4_direct_items(self, meta: dict, folder: Path, source: str = "official-direct") -> list:
+         """用官方 qwen4_family 的固定 revision/路径生成直链（与官方应用相同的 ?download=true 地址）。"""
++        if meta["model"] not in QWEN4_GGUF_BUILDS:
++            return self._qwen4_strata_items(meta, folder, source)
+         python = self._python_exe()
+         model = meta["model"]
+         script = (

@@ -1,0 +1,89 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.3\源码\源码归档\strata_launcher_v1.7.2_20261211.py	2026-12-11 19:54:17.602230200 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.3\strata_launcher.py	2026-12-11 20:01:06.741962800 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.7.2-portable"
++VERSION = "1.7.3-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -2602,10 +2602,13 @@
+         if not getattr(self, "_alive", True):
+             return
+         started = getattr(self, "_cancel_at", 0) or 0
+-        if started and self.busy and time.time() - started > 8:
++        tok = getattr(self, "_cancel_token", None)
++        if (started and self.busy and time.time() - started > 8
++                and tok is not None and tok == getattr(self, "_op_seq", 0)):
+             self._cancel_at = 0
++            self._cancel_token = None
+             try:
+-                self._force_finish_cancel()
++                self._force_finish_cancel(tok)
+             except Exception:
+                 pass
+         if self.running and self.current_port:
+@@ -3722,13 +3725,15 @@
+                     except Exception:
+                         pass
+             self._cancel_at = time.time()
++            self._cancel_token = getattr(self, "_op_seq", 0)
+             self._append("\n[已请求取消，正在结束进程…]\n")
+             try:
+                 self.footer_cancel_btn.configure(state="disabled", text="正在取消…")
+             except Exception:
+                 pass
+             try:
+-                self.root.after(6000, self._force_finish_cancel)
++                tok = self._cancel_token
++                self.root.after(6000, lambda t=tok: self._force_finish_cancel(t))
+             except Exception:
+                 pass
+             folder = getattr(self, "_op_model_folder", None)
+@@ -3746,6 +3751,10 @@
+             self.status_dot.configure(text_color=self.c["yellow"])
+ 
+     def _start_cleanup_tracking(self, targets, scans=()):
++        # 每次新操作都换一个令牌：旧任务遗留的取消定时器不能作用于新任务
++        self._op_seq = getattr(self, "_op_seq", 0) + 1
++        self._cancel_token = None
++        self._cancel_at = 0
+         self._op_started = time.time()
+         self._op_cleanup_targets = [(Path(p), Path(p).exists()) for p in targets]
+         self._op_cleanup_scan = [Path(p) for p in scans]
+@@ -3768,8 +3777,10 @@
+         except OSError:
+             pass
+ 
+-    def _force_finish_cancel(self):
+-        """取消超时兜底：直接把界面复位（不依赖队列/worker 是否返回），并再清一次目录。"""
++    def _force_finish_cancel(self, token=None):
++        """取消超时兜底：直接复位界面。只对发起取消的那次操作生效（token 不符直接返回）。"""
++        if token is not None and token != getattr(self, "_op_seq", 0):
++            return                       # 已经是另一次操作了：旧定时器不得动它
+         if not self.busy:
+             try:
+                 self.footer_cancel_btn.configure(state="normal", text="取消下载/安装")
+@@ -3778,6 +3789,9 @@
+                 pass
+             return
+         folder = getattr(self, "_op_model_folder", None) or getattr(self, "last_model_folder", None)
++        if not folder:
++            targets = [Path(x) for x, _ in getattr(self, "_op_cleanup_targets", [])]
++            folder = targets[0] if targets else None
+         if folder:
+             self._clear_paused(folder)
+             try:
+@@ -3820,7 +3834,9 @@
+         except Exception:
+             pass
+         try:
+-            self.root.after(2500, lambda f=folder: self._purge_model_download(f) if f else None)
++            tok2 = getattr(self, "_op_seq", 0)
++            self.root.after(2500, lambda f=folder, t=tok2: (
++                self._purge_model_download(f) if (f and t == getattr(self, "_op_seq", 0)) else None))
+         except Exception:
+             pass
+ 

@@ -1,0 +1,90 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.9\源码\源码归档\strata_launcher_v1.7.8_20261211.py	2026-12-12 00:47:19.574375900 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.9\strata_launcher.py	2026-12-12 02:10:31.848220100 +0800
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "1.7.8-portable"
++VERSION = "1.7.9-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -5426,6 +5426,48 @@
+                 return "qwen4-35b-a3b", hit
+         return "", ""
+ 
++
++    THIRD_PARTY_SHARD_RE = __import__("re").compile(r"^(.+)-(\d{5})-of-(\d{5})\.gguf$", __import__("re").I)
++
++    def _third_party_gguf_set(self, folder: Path, label: str = ""):
++        """在 folder（及其一层子目录）里找一组 GGUF 分片：返回 (root, roles, missing, total)。
++        roles: {"shard1": path, "shard2": path, ...}；missing: 缺失的分片序号列表。"""
++        groups = {}
++        roots = [folder] + [d for d in sorted(folder.iterdir()) if d.is_dir()] if folder.is_dir() else [folder]
++        for root in roots:
++            for f in sorted(root.glob("*.gguf")):
++                if not f.is_file() or f.name.lower().startswith("mmproj"):
++                    continue
++                m = self.THIRD_PARTY_SHARD_RE.match(f.name)
++                if not m:
++                    continue
++                key = (root, m.group(1), int(m.group(3)))
++                groups.setdefault(key, {})[int(m.group(2))] = f
++        if not groups:
++            return None, {}, [], 0
++
++        def score(item):
++            (root, stem, total), idxs = item
++            complete = all(i in idxs for i in range(1, total + 1))
++            size = sum(x.stat().st_size for x in idxs.values() if x.is_file())
++            named = 1 if label and (label.lower() in stem.lower() or stem.lower() in label.lower()) else 0
++            return (complete, named, size, total)
++
++        (root, stem, total), idxs = max(groups.items(), key=score)
++        roles = {f"shard{i}": idxs[i] for i in idxs}
++        missing = [i for i in range(1, total + 1) if i not in idxs]
++        return root, roles, missing, total
++
++    def _third_party_gguf_args(self, root: Path, roles: dict) -> list:
++        args = []
++        for role in ("shard1", "shard2", "shard3", "shard4", "mmproj"):
++            if role in roles:
++                args += ["--gguf-file", f"{role}={roles[role]}"]
++        mm = sorted(root.glob("mmproj-*.gguf")) if root.is_dir() else []
++        if "mmproj" not in roles and mm:
++            args += ["--gguf-file", f"mmproj={mm[0]}"]
++        return args
++
+     def _install_third_party(self, confirmed: bool = False):
+         if self.busy:
+             return
+@@ -5462,10 +5504,28 @@
+                 f"当前自动识别支持 Qwen4-35B-A3B 的 GGUF 分片；\n"
+                 f"请把文件名改成包含 UD-IQ3_XXS / UD-Q4_K_XL 等构建名的形式。")
+             return
++        root, roles, missing, total = self._third_party_gguf_set(folder, name)
++        if total == 0:
++            messagebox.showerror(
++                "找不到模型分片",
++                f"在以下目录里没有找到形如 xxx-00001-of-0000N.gguf 的分片：\n{folder}\n\n"
++                f"请确认文件已下载完整，且文件名带 -00001-of-0000N 后缀。")
++            return
++        if missing:
++            miss = ", ".join(f"{i:05d}-of-{total:05d}" for i in missing)
++            have = ", ".join(sorted(p.name for p in roles.values()))
++            messagebox.showerror(
++                "分片不完整",
++                f"这一组模型分片缺少第 {miss} 片，安装无法开始。\n\n"
++                f"目录：{root}\n已有：{have}\n\n"
++                f"请补齐缺失分片后再点安装（缺片时引擎会在第一步就停）。")
++            return
+         args = [str(python), str(self._setup_py()), "--family", family, "--model", model,
+-                "--gguf-dir", str(folder), "--custom-label", name,
++                "--gguf-dir", str(root), "--custom-label", name,
+                 "--prepared-beside-files",
+                 "--models-dir", str(folder.parent), "--yes", "--no-start", "--output", "human"]
++        args += self._third_party_gguf_args(root, roles)
++        self._append(f"[第三方安装] 分片组：{root}（共 {total} 片）\n")
+         try:
+             want_mtp = str(self.param_vars.get("drafting").get() or "").strip().lower() == "mtp"
+         except Exception:

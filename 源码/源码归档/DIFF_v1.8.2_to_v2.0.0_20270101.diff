@@ -1,0 +1,1749 @@
+--- 源码/源码归档/strata_launcher_v1.8.2_20261221.py	2027-01-01 01:31:29.735906200 +0800
++++ 源码/源码归档/strata_launcher_v2.0.0_20270101.py	2027-01-01 02:37:19.582650000 +0800
+@@ -1,5 +1,5 @@
+ # -*- coding: utf-8 -*-
+-"""StrataDeck 模型启动管理器 v1.8.2-portable（签名 yzwyo）
++"""StrataDeck 模型启动管理器 v2.0.0-portable（签名 yzwyo）
+ 
+ 功能：
+   * 选择模型（profile）、指定路径、调整运行参数、一键启动/停止 Strata 服务；
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "1.8.2-portable"
++VERSION = "2.0.0-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo/StrataDeck"
+ 
+@@ -214,12 +214,36 @@
+         ("Compact", "qwen4-35b-a3b", "32 GB 内存", "最小构建，12–16 GB 显卡；首次安装需 q4_lite 0.1.77", "24.3 GB"),
+         ("Balanced", "qwen4-35b-a3b", "40 GB 内存", "中等构建，24 GB 显卡；首次安装需 q4_lite 0.1.77", "35.4 GB"),
+         ("Ultra", "qwen4-35b-a3b", "48 GB 内存", "最高质量，32 GB 及以上显卡；首次安装需 q4_lite 0.1.77", "40.5 GB"),
+-        ("UD-Q4_K_XL", "qwen4-35b-a3b", "37 GB 内存", "Unsloth UD-Q4_K_XL，默认 Unsloth 版本", "24.7 GB"),
++        ("UD-Q4_K_XL", "qwen4-35b-a3b", "37 GB 内存", "Unsloth UD-Q4_K_XL（unsloth/Qwen4-35B-A3B-GGUF）", "24.7 GB"),
+         ("UD-IQ4_XS", "qwen4-35b-a3b", "32 GB 内存", "Unsloth UD-IQ4_XS，可完整放入 24 GB 显存", "24.4 GB"),
+         ("UD-IQ3_XXS", "qwen4-35b-a3b", "24 GB 内存", "最小 Unsloth 版本，12–16 GB 显卡", "17.2 GB"),
+         ("UD-Q5_K_XL", "qwen4-35b-a3b", "44 GB 内存", "Unsloth UD-Q5_K_XL", "43.2 GB"),
+         ("UD-Q6_K_XL", "qwen4-35b-a3b", "53 GB 内存", "Unsloth UD-Q6_K_XL", "52.2 GB"),
+         ("UD-Q8_K_XL", "qwen4-35b-a3b", "63 GB 内存", "Unsloth UD-Q8_K_XL", "62.3 GB"),
++        # 0.2.48 新增/上架的官方与社区构建（地址由官方 qwen4_family 运行时解析）
++        ("UD-Q4_K_M", "qwen4-35b-a3b", "36 GB 内存", "Unsloth UD-Q4_K_M（0.2.48 菜单新增，unsloth/Qwen4-35B-A3B-GGUF）", "23.7 GB"),
++        ("UD-Q2_K_XL", "qwen4-35b-a3b", "25 GB 内存", "Unsloth UD-Q2_K_XL（0.2.48 菜单新增）", "16.2 GB"),
++        ("UD-IQ2_XS", "qwen4-35b-a3b", "22 GB 内存", "Unsloth UD-IQ2_XS（0.2.48 菜单新增）", "13.0 GB"),
++        ("GSQ-RCO-Q3_K_XXS", "qwen4-35b-a3b", "24 GB 内存", "ISTA-DASLab GSQ-RCO Q3_K_XXS（0.2.48 新增 K 系，16.43 GB）", "16.4 GB"),
++        ("GSQ-RCO-Q3_K", "qwen4-35b-a3b", "28 GB 内存", "ISTA-DASLab GSQ-RCO Q3_K（0.2.48 新增 K 系，18.39 GB）", "18.4 GB"),
++        ("GSQ-RCO-Q3_K_XL", "qwen4-35b-a3b", "32 GB 内存", "ISTA-DASLab GSQ-RCO Q3_K_XL（0.2.48 新增 K 系，20.11 GB）", "20.1 GB"),
++        ("GSQ-RCO-Q4_K_S", "qwen4-35b-a3b", "34 GB 内存", "ISTA-DASLab GSQ-RCO Q4_K_S（0.2.48 新增 K 系，22.02 GB）", "22.0 GB"),
++        ("GSQ-RCO-Q4_K_S-abliterated", "qwen4-35b-a3b", "34 GB 内存", "Abiray 去审版 GSQ-RCO Q4_K_S-abliterated（Abiray/Qwen4-35B-A3B-GSQ-RCO-Uncensored-abliterated-GGUF，21.1 GB）", "21.1 GB"),
++    ]},
++    # 0.2.48：官方 setup 支持的 Hy4.1-Flash（hy4 引擎）与 DeepSeek-V4.1-Flash-1214（dsv41 引擎）
++    {"name": "Tencent Hy4.1-Flash", "family": "hy4-flash", "versions": [
++        ("GSQ-RCO-IQ2_XXS", "hy4-flash", "64 GB 内存起", "ISTA-DASLab GSQ-RCO 2.25bpw 单文件 44.4 GB + 共享 BF16 Engram 126.7 GB（ISTA-DASLab/Hy4.1-flash-GSQ-RCO-GGUF）；需 hy4 引擎", "44.4 GB"),
++        ("GSQ-RCO-IQ2_S", "hy4-flash", "64 GB 内存起", "ISTA-DASLab GSQ-RCO 2.75bpw 54.1 GB + 共享 BF16 Engram；需 hy4 引擎", "54.1 GB"),
++        ("GSQ-RCO-Q2_K_XL", "hy4-flash", "64 GB 内存起", "ISTA-DASLab GSQ-RCO 3.00bpw 58.9 GB + 共享 BF16 Engram；需 hy4 引擎", "58.9 GB"),
++        ("GSQ-RCO-Q3_K_S", "hy4-flash", "80 GB 内存起", "ISTA-DASLab GSQ-RCO 3.50bpw 68.7 GB + 共享 BF16 Engram；需 hy4 引擎", "68.7 GB"),
++        ("IQ2_CH", "hy4-flash", "64 GB 内存", "AngelSlim Compact 档 58.4 GB 分片1 + 共享 Engram（AngelSlim/Hy4.1-flash-GGUF）；需 hy4 引擎", "58.4 GB"),
++        ("IQ2_AH", "hy4-flash", "80 GB 内存", "AngelSlim Compact Balanced 档 66.7 GB 分片1；需 hy4 引擎", "66.7 GB"),
++        ("Q4_K_M", "hy4-flash", "128 GB 内存", "AngelSlim 接近全质量 97.8 GB 分片1；需 hy4 引擎", "97.8 GB"),
++    ]},
++    {"name": "DeepSeek-V4.1-Flash-1214", "family": "deepseek41", "versions": [
++        ("GSQ-RCO-IQ1_S", "deepseek41", "64 GB 内存起（建议 96–128 GB）", "ISTA-DASLab 96.7 GiB 5 分片 + Engram IQ4_NL 103 GiB + DSpark-3 7.9 GiB（ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF）；需 dsv41 引擎", "约 208 GB"),
++        ("GSQ-RCO-IQ1_M", "deepseek41", "128 GB 内存", "ISTA-DASLab 112.7 GiB 5 分片 + Engram 103 GiB + DSpark-3；需 dsv41 引擎", "约 224 GB"),
++        ("GSQ-RCO-IQ2_XXS", "deepseek41", "128 GB 内存", "ISTA-DASLab 129.3 GiB 5 分片 + Engram 103 GiB + DSpark-3；需 dsv41 引擎", "约 240 GB"),
+     ]},
+ ]
+ MODEL_SOURCES = [("默认官方地址（HF 直链 ?download=true）", "official-direct"),
+@@ -281,14 +305,27 @@
+ 
+ #: run config 文件名里的家族前缀（用于判断某个模型的某个版本是否已安装）
+ SHAPE_BY_FAMILY = {"qwen4-35b-a3b": "q4_lite", "ling-3.2-air": "ling32",
+-                   "inkling-2-mini": "inkling2", "hy4-flash": "hy4"}
+-
+-QWEN4_GGUF_BUILDS = ("UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL")
++                   "inkling-2-mini": "inkling2", "hy4-flash": "hy4", "deepseek41": "dsv41"}
++#: 引擎页里按 shape 安装/卸载的复选键 → 模型 family（q4_lite 为 Qwen4 专用；hy4/dsv41 为 0.2.48 新增）
++SHAPE_CHECK_KEYS = {"q4_lite": "qwen4-35b-a3b", "hy4": "hy4-flash", "dsv41": "deepseek41"}
++
++#: 0.2.48 官方 qwen4_family.GGUF 构建全集（新增 K 系/Unsloth 小档/去审/Swift），直链路径据此路由
++QWEN4_GGUF_BUILDS = (
++    "UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL",
++    "UD-Q4_K_M", "UD-Q2_K_XL", "UD-IQ2_XS",
++    "GSQ-RCO-IQ2_S", "GSQ-RCO-Q2_K_XL", "GSQ-RCO-IQ3_XXS", "GSQ-RCO-IQ3_S",
++    "GSQ-RCO-Q3_K_XXS", "GSQ-RCO-Q3_K", "GSQ-RCO-Q3_K_XL", "GSQ-RCO-Q4_K_S",
++    "GSQ-RCO-IQ3_XXS-abliterated", "GSQ-RCO-IQ2_S-abliterated", "GSQ-RCO-Q4_K_S-abliterated",
++    "UkisAI-GSQ-RCO-IQ2_S", "UkisAI-GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-IQ3_XXS", "UkisAI-GSQ-RCO-IQ3_S",
++    "AD-Uncensored-IQ2_XXS", "AD-Uncensored-IQ2_XS", "AD-Uncensored-IQ3_S", "AD-Uncensored-IQ4_XS",
++    "AD-Uncensored-Q4_K_M", "AD-Uncensored-Q5_K_M", "AD-Uncensored-Q6_K", "AD-Uncensored-Q8_0",
++)
+ 
+ FAMILY_TAGS = {
+     "qwen": "qwen-", "unsloth": "unsloth-", "gyro": "gyro-", "nvfp4": "nvfp4-",
+     "qwen36": "qwen36-", "qwen4-35b-a3b": "qwen4-35b-a3b-",
+-    "hy4-flash": "hy4-flash-", "inkling-2-mini": "inkling-2-mini-",
++    "hy4-flash": "hy4-flash-", "deepseek41": "deepseek-v4.1-flash-",
++    "inkling-2-mini": "inkling-2-mini-",
+     "ling-3.2-air": "ling-3.2-air-",
+ }
+ 
+@@ -349,27 +386,210 @@
+ # ============================================================================
+ PARAMS = [
+     ("port",            "端口",            "服务监听端口",          "int",   None,                                      None,              "port"),
+-    ("prefill",         "预填充长度",      "prompt 预填 token 数",  "int",   None,                                      "--prefill",       None),
+-    ("max_context",     "最大上下文",      "上下文窗口上限（支持 128K/1M）", "int",   None,                                      "--max-context",   None),
+-    ("spec",            "DFlash2 草稿深度", "DFlash2 投机窗口（--spec）；留空或 0 自动用 6，推荐 6（MTP 模式无效）", "int", None, "--spec", None),
++    ("prefill",         "预填充长度",      "auto=终端按显存自动选块；填数字=固定（写入 user_args，防止被终端改写）", "combo_edit", ["auto", "2048", "4096", "8192", "16384"], "--prefill", None),
++    ("max_context",     "最大上下文",      "上下文窗口上限（支持 128K–512K/1M）", "int",   None,                          "--max-context",   None),
++    ("spec",            "DFlash2 草稿深度", "DFlash2 投机窗口（--spec，写入 user_args）；留空或 0 自动用 6，推荐 6（MTP 模式无效）", "int", None, "--spec", None),
+     ("vram_reserve_mib", "预留显存 MiB",   "留给其他程序的显存",    "int",   None,                                      "--vram-reserve-mib", None),
+     ("resident_headroom", "RAM 余量 GiB",  "专家进内存的余量，越低越多（默认3最优）", "int", None,                    None,              None),
+     ("kv_resident",     "KV 常驻",         "常驻 KV cache 层数",    "int",   None,                                      "--kv-resident",   None),
+-    ("kv",              "KV 量化",         "",                      "combo", ["int8", "fp16", "q8_0"],                   "--kv",            None),
++    ("kv",              "KV 量化",         "Qwen4 支持 int8/fp16/fp8/k8v4/q4_0（q8_0 为旧档保留）", "combo", ["int8", "fp16", "fp8", "k8v4", "q4_0", "q8_0"], "--kv", None),
+     ("expert_cache",    "专家缓存",        "",                      "combo", ["auto", "off"],                          "--expert-cache",  None),
+     ("drafting",        "草稿器（MTP/DFlash2）", "off=关闭；auto/mtp=MTP 草稿层；dflash2=DFlash2 草稿器", "combo", ["off", "auto", "mtp", "dflash2"], None, "drafting"),
+     ("mtp_spec",        "MTP 草稿深度",    "MTP 一次预测的 token 数（默认3最优，越大接受率越低）", "int", None,              None,              None),
+     ("effort",          "推理强度",        "xhigh>high>low>off", "combo", ["xhigh", "high", "low", "off"],       None,              "effort"),
+     ("thinking",        "思考模式",        "on=高思考，off=关闭（与推理强度重叠）", "combo", ["on", "off"],                  None,              "thinking"),
+-    ("vision",          "视觉",            "",                      "combo", ["off", "on"],                           None,              None),
++    ("vision",          "视觉",            "off=关闭；on（GPU 动态）=0.2.48 弹性 GPU 视觉（12GB 可用）；on（CPU）=CPU 读图", "combo", ["off", "on（GPU 动态）", "on（CPU）"], None, None),
+     ("engram",          "engram 表",       "",                      "combo", ["builtin（内置 IQ4_NL）", "q8_0（高精度）"], None,       None),
+     ("memory_guard",    "内存守卫",        "Terminal 自动内存 guard", "combo", ["off", "on"],                          None,              "memory_guard"),
+     ("gpu",             "GPU 编号",        "多卡时指定 GPU 索引",    "int",   None,                                      None,              "gpu"),
+     ("gpus_asked",      "多 GPU 询问",     "是否让启动器选择多卡",  "combo", ["on", "off"],                         None,              "gpus_asked"),
+ ]
+ 
++# 1.8.3：运行参数按模型家族切换（Qwen4 保持原表；Hy4.1 / DeepSeek 只暴露它们 run 配置里确认存在的参数）
++PARAMS_HY4 = [
++    ("port",        "端口",       "服务监听端口",                          "int",   None,             None,        "port"),
++    ("max_context", "最大上下文", "Hy4.1-Flash 上下文窗口（--context）",    "int",   None,             "--context", None),
++    ("kv",          "KV 量化",    "int8 → --kv q8_0；fp16 → --kv f16",      "combo", ["int8", "fp16"], "--kv",     None),
++]
++
++PARAMS_DSV41 = [
++    ("port",        "端口",       "服务监听端口",                            "int", None, None,            "port"),
++    ("max_context", "最大上下文", "DeepSeek-V4.1 上下文窗口（--max-context）", "int", None, "--max-context", None),
++]
++
++# 2.0.1：主引擎（Qwen3.8-Flash-Next / Qwen3.6）自己的参数表——官方 args 是 --native/--max-context/
++# --prefill/--kv/--mtp 值参数，没有 qwen4 的 qwen4_mtp_spec 等专用键；不写 --mtp 即默认 Drafting Auto。
++PARAMS_MAIN = [
++    ("port",        "端口",       "服务监听端口",                            "int", None, None,            "port"),
++    ("max_context", "最大上下文", "上下文窗口（--max-context）",              "int", None, "--max-context", None),
++    ("prefill",     "预填充长度", "prompt 预填（--prefill，auto 或数字）",     "combo_edit", ["auto", "2048", "4096", "8192"], "--prefill", None),
++    ("kv",          "KV 量化",    "Flash-Next KV 精度",                       "combo", ["int8", "fp16"], "--kv", None),
++]
++
++PARAM_SETS = {"qwen4": PARAMS, "hy4": PARAMS_HY4, "dsv41": PARAMS_DSV41, "main": PARAMS_MAIN}
+ PARAM_KEYS = [p[0] for p in PARAMS]
+-MAX_CONTEXT_PRESETS = ["32K", "64K", "128K", "256K", "1M"]
++
++# 2.0.1：「新建」按官方模板骨架生成非 Qwen4 家族的空白配置（结构与官方 setup.py / *_flash.config()
++# 生成的一致：exe 用 component 引用、args 预置必填 flag 的空占位，路径由用户在路径页填写后写回）。
++# 缺省键官方 serve 都有兜底：主引擎不写 --mtp 即 Drafting Auto；hy4 缺 header_fingerprint/lib_dirs 不校验；
++# dsv41 的 dspark 侧车自动发现。没有对应引擎时可以照常生成模板，仅启动会失败。
++OFFICIAL_BLANK_TEMPLATES = {
++    "hy4": {
++        "exe": "component:strata-hy4", "cwd": "", "arch": "hy4-flash", "backend": "cuda",
++        "model_name": "hy4-flash-custom", "tokenizer": "",
++        "auto_args": ["--native", "", "--pack", "", "--context", "131072"],
++        "user_args": [],
++        "args": ["--native", "", "--pack", "", "--context", "131072"],
++        "env": {}, "kv": "fp16", "gpu": [0], "parallel": 1, "mtp": False,
++        "mtp_resident_bytes": 0, "drafting": "dfly", "split_engine": "off", "port": 8080,
++    },
++    "dsv41": {
++        "exe": "component:strata-dsv41", "cwd": "",
++        "args": ["--model", "", "--max-context", "32768", "--eos", "1", "--dspark", "auto"],
++        "tokenizer": "", "model_name": "deepseek-v4.1-flash-custom", "arch": "deepseek41",
++        "port": 8080, "drafting": "auto", "family": "deepseek41",
++        "sampling": {"temperature": 1.0, "top_p": 1.0},
++    },
++    "main": {
++        "exe": "component:strata-engine", "cwd": "",
++        "args": ["--native", "", "--max-context", "32768", "--prefill", "auto"],
++        "tokenizer": "", "model_name": "qwen3.8-flash-next-custom", "port": 8080,
++    },
++}
++MAX_CONTEXT_PRESETS = ["32K", "64K", "128K", "256K", "512K", "1M"]
++VISION_GPU_LABEL = "on（GPU 动态）"
++VISION_CPU_LABEL = "on（CPU）"
++VISION_MAX_TOKENS = 1024
++
++
++def _family_of_cfg(cfg: dict) -> str:
++    """从 run 配置判断模型家族：qwen4（q4_lite）/ hy4（Hy4.1-Flash）/ dsv41（DeepSeek-V4.1）/ main。"""
++    if not isinstance(cfg, dict):
++        return "qwen4"
++    fam = str(cfg.get("base_family") or cfg.get("family") or "").strip().lower()
++    arch = str(cfg.get("arch") or "").strip().lower()
++    exe = str(cfg.get("exe") or "").strip().lower().replace("\\", "/")
++    name = str(cfg.get("model_name") or "").strip().lower()
++    if fam in ("deepseek41", "deepseek-v4.1-flash-1214") or arch == "deepseek41" or "dsv41" in exe \
++            or name.startswith("deepseek-v4.1") or name.startswith("dsv41"):
++        return "dsv41"
++    if fam in ("hy4-flash", "hy4") or arch in ("hy4-flash", "hy4flash") or "strata-hy4" in exe \
++            or name.startswith("hy4-flash") or name.startswith("hy4"):
++        return "hy4"
++    if "qwen4" in arch or "q4-lite" in exe or "qwen4" in fam or name.startswith("qwen4"):
++        return "qwen4"
++    return "main"
++
++
++def profile_family(profile: dict) -> str:
++    if isinstance(profile.get("base"), dict):
++        return _family_of_cfg(profile["base"])
++    fam = str(profile.get("family") or "").strip().lower()
++    if fam in PARAM_SETS:
++        return fam
++    nm = str(profile.get("name") or "").lower()
++    if "hy4" in nm:
++        return "hy4"
++    if "deepseek" in nm or "dsv41" in nm:
++        return "dsv41"
++    return "qwen4"
++
++
++def family_param_defs(family: str) -> list:
++    return PARAM_SETS.get(family or "qwen4", PARAMS)
++
++
++def family_display(family: str) -> str:
++    return {
++        "qwen4": "Qwen4-35B-A3B（q4_lite 引擎）",
++        "hy4": "Tencent Hy4.1-Flash（hy4 引擎）",
++        "dsv41": "DeepSeek-V4.1-Flash-1214（dsv41 引擎）",
++        "main": "主引擎（Qwen3.8 / Qwen3.6）",
++    }.get(family or "qwen4", family or "")
++
++
++# 2.0：模型与地址页的路径字段也按家族切换（key, 标签, 是否文件, 是否 engram 候选下拉）
++PATHS_HY4 = [
++    ("native",    "主权重 GGUF（--native）",        True,  False),
++    ("pack",      "模型包目录（--pack）",           False, False),
++    ("engram",    "共享 Engram 表（--engram）",      True,  False),
++    ("mmproj",    "视觉投影 mmproj（--vision-shard）", True, False),
++    ("draft",     "DFly2.1 草稿器（--draft-model）", True,  False),
++    ("tokenizer", "分词器目录",                      False, False),
++]
++PATHS_DSV41 = [
++    ("native",    "主权重 GGUF（--model）",         True,  False),
++    ("engram",    "Engram 表（--engram）",          True,  False),
++    ("mmproj",    "视觉投影 mmproj（--mmproj）",     True,  False),
++    ("draft",     "DSpark-3 草稿器（--dspark-gguf）", True,  False),
++    ("tokenizer", "分词器目录",                      False, False),
++]
++PATHS_MAIN = [
++    ("native",    "主权重 GGUF",                    True,  False),
++    ("ple",       "第二分片 / PLE 表",               True,  True),
++    ("mmproj",    "视觉投影 mmproj",                 True,  False),
++    ("mtp",       "MTP 草稿层目录",                  False, False),
++    ("tokenizer", "分词器目录",                      False, False),
++]
++PATH_SETS = {"qwen4": PATHS, "hy4": PATHS_HY4, "dsv41": PATHS_DSV41, "main": PATHS_MAIN}
++
++
++def family_path_defs(family: str) -> list:
++    return PATH_SETS.get(family or "qwen4", PATHS)
++
++
++def detect_gpu_env() -> dict:
++    """2.0.1：检测当前显卡环境，决定下载哪个引擎包。
++
++    NVIDIA：nvidia-smi 取显卡名/驱动/compute cap；驱动 >=580 才能跑 CUDA 13 运行库，
++    否则选 cuda12 包（驱动 >=525）。检测不到 nvidia-smi 时按 WMI 显卡名判断 AMD（hip）/Intel（sycl）。
++    返回 {"vendor", "name", "driver", "backend", "variant"}；完全识别不出时 backend 为空（回落默认）。
++    """
++    env = {"vendor": "", "name": "", "driver": "", "backend": "", "variant": ""}
++    import shutil as _shutil
++    smi = _shutil.which("nvidia-smi")
++    if not smi and Path("C:/Windows/System32/nvidia-smi.exe").is_file():
++        smi = "C:/Windows/System32/nvidia-smi.exe"
++    if smi:
++        try:
++            out = subprocess.run([str(smi), "--query-gpu=name,driver_version,compute_cap",
++                                  "--format=csv,noheader"], capture_output=True, text=True,
++                                 errors="replace", timeout=15)
++            line = (out.stdout or "").strip().splitlines()[0] if (out.stdout or "").strip() else ""
++            parts = [x.strip() for x in line.split(",")]
++            if len(parts) >= 2 and parts[0]:
++                env["vendor"] = "nvidia"
++                env["backend"] = "cuda"
++                env["name"] = parts[0]
++                env["driver"] = parts[1] if len(parts) > 1 else ""
++                try:
++                    major = int(str(env["driver"]).split(".")[0])
++                except ValueError:
++                    major = 0
++                env["variant"] = "cuda13" if major >= 580 else ("cuda12" if major >= 525 else "")
++                if len(parts) > 2:
++                    env["sm"] = "sm_" + parts[2].replace(".", "_")
++                return env
++        except (OSError, subprocess.SubprocessError, IndexError):
++            pass
++    # 回落：WMI 读显卡名（经 Get-CimInstance）
++    ps_cmd = "(Get-CimInstance Win32_VideoController | Select-Object -First 1).Name"
++    try:
++        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd],
++                             capture_output=True, text=True, errors="replace", timeout=20)
++        name = (out.stdout or "").strip()
++        low = name.lower()
++        if name:
++            env["name"] = name
++            if "radeon" in low or "amd" in low:
++                env["vendor"] = "amd"; env["backend"] = "hip"
++            elif "arc" in low or ("intel" in low and ("iris" in low or "graphics" in low)):
++                env["vendor"] = "intel"; env["backend"] = "sycl"
++            elif "nvidia" in low or "geforce" in low:
++                env["vendor"] = "nvidia"; env["backend"] = "cuda"; env["variant"] = "cuda13"
++    except (OSError, subprocess.SubprocessError):
++        pass
++    return env
+ 
+ #: 旧机器遗留的 engram 目录；便携版实际扫描 models_root（见 scan_engram_candidates）
+ ENGRAM_SCAN_ROOTS = [
+@@ -379,7 +599,7 @@
+ ]
+ ENGRAM_SCAN_DEPTH = 5          # 相对 models_root 的深度上限（PLE 分片在第 4 层）
+ ENGRAM_SCAN_PRUNE = {"prepared", "dflash2", ".git", "__pycache__"}
+-VISION_MAX_TOKENS = 300
++VISION_MAX_TOKENS = 1024
+ VISION_FLAGS = ("--vision", "--vision-device", "--vision-max-pixels")
+ 
+ 
+@@ -490,7 +710,7 @@
+ _MMPROJ = r"E:\huggingface\hub\models--unsloth--Qwen4-35B-A3B-GGUF\snapshots\6b94cc330b7c7dad0baf05766125191a48269cd8\mmproj-F16.gguf"
+ 
+ _BASE_PARAMS = {
+-    "port": 8080, "prefill": "4096", "vram_reserve_mib": "512", "kv": "int8",
++    "port": 8080, "prefill": "auto", "vram_reserve_mib": "512", "kv": "int8",
+     "spec": "2", "max_context": "131072", "kv_resident": "16384",
+     "expert_cache": "auto", "drafting": "mtp", "effort": "high", "thinking": "on",
+     "resident_headroom": "3", "mtp_spec": "3", "memory_guard": "off", "gpu": "0",
+@@ -505,7 +725,7 @@
+ 
+ DEFAULT_PROFILES = [
+     {
+-        "name": "AD-IQ4_XS (Uncensored)",
++        "name": "AD-IQ4_XS (Uncensored)（示例）",
+         "config": r"E:\Strata\terminal\strata-qwen4-35b-a3b-custom-ad-iq4-xs.json",
+         "paths": {
+             "pack": r"E:\Strata-data\packs\qwen4-35b-a3b-custom-ad-iq4-xs",
+@@ -520,7 +740,7 @@
+         "params": dict(_BASE_PARAMS),
+     },
+     {
+-        "name": "UD-IQ4_XS",
++        "name": "UD-IQ4_XS（示例）",
+         "config": r"E:\Strata\terminal\strata-qwen4-35b-a3b-ud-iq4_xs.json",
+         "paths": {
+             "pack": r"E:\Strata-data\packs\qwen4-35b-a3b-ud-iq4_xs",
+@@ -771,7 +991,7 @@
+ 
+ 
+ #: ModelScope 只对浏览器 UA 正常响应（非浏览器 UA 会一直挂起），其余源沿用启动器标识
+-UA_DEFAULT = "StrataDeck/1.8.2"
++UA_DEFAULT = "StrataDeck/2.0.0"
+ UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+ 
+@@ -1299,6 +1519,112 @@
+ # ============================================================================
+ # 生成运行配置
+ # ============================================================================
++def _list_remove_flag(items: list, flag: str) -> list:
++    """返回去掉 flag（及其值）后的新列表；只用于启动器自己管理的 user_args 标志。"""
++    out, i = [], 0
++    while i < len(items):
++        if str(items[i]) == flag:
++            i += 2 if i + 1 < len(items) and not str(items[i + 1]).startswith("--") else 1
++            continue
++        out.append(str(items[i]))
++        i += 1
++    return out
++
++
++def _apply_flag_with_user(args: list, user_args: list, flag: str, value) -> None:
++    """2.0.1：set_flag 写 args 的同时，若模板 user_args 已含该 flag（安装时用户显式选过），同步其值。
++
++    serve 启动时会 user_args.capture(cfg) + user_args.merge(args, user_args)：merge 用 user_args 里
++    同 flag 的组整体替换 args 的组。只改 args 不改 user_args 会被安装时的旧显式值覆盖回去。
++    user_args 没有该 flag（属于 auto_args）时不动 user_args——args 与 args_written 一致，capture 不会动它。
++    """
++    set_flag(args, flag, value)
++    if any(str(x) == flag for x in user_args):
++        updated = _list_remove_flag(user_args, flag)
++        user_args.clear()
++        user_args.extend(updated)
++        user_args.extend([flag, str(value)])
++
++
++def _build_run_config_other(profile: dict, cfg: dict, family: str, engine_log: Path | None) -> dict:
++    """1.8.3：非 Qwen4 家族（hy4 / dsv41 / 主引擎）只覆盖该家族参数表里列出的参数，其余完全沿用模板。"""
++    args = list(cfg.get("args") or [])
++    # 2.0.1：官方 hy4 模板带 user_args（用户安装时显式选的 flag，serve merge 会覆盖 args 同 flag 值）。
++    user_args = [str(x) for x in (cfg.get("user_args") or []) if str(x).strip()]
++    params = profile.get("params", {}) or {}
++    paths = {k: from_portable(v) for k, v in (profile.get("paths") or {}).items()}
++    # 2.0：路径字段按家族写回对应引擎参数（只写模板实际使用的 flag）
++    path_flags = {
++        "hy4": (("native", "--native"), ("pack", "--pack"), ("engram", "--engram"),
++                ("mmproj", "--vision-shard"), ("draft", "--draft-model")),
++        "dsv41": (("native", "--model"), ("engram", "--engram"), ("mmproj", "--mmproj"),
++                  ("draft", "--dspark-gguf")),
++        "main": (("native", "--native"), ("ple", "--ple-gguf")),
++    }.get(family, ())
++    # 2.0.1：官方模板把 companion 路径同时记在 config 键里（dsv41_engram / dsv41_dspark / dsv41_mmproj /
++    # hy4_engram）；serve 的图片模块（pictures.py）读键优先于 args，必须双写保持一致。
++    key_mirror = {("dsv41", "engram"): "dsv41_engram", ("dsv41", "draft"): "dsv41_dspark",
++                  ("dsv41", "mmproj"): "dsv41_mmproj", ("hy4", "engram"): "hy4_engram"}
++    for pkey, flag in path_flags:
++        v = (paths.get(pkey) or "").strip()
++        if not v:
++            continue
++        if flag in ("--vision-shard", "--mmproj", "--draft-model", "--dspark-gguf") and family not in ("hy4", "dsv41"):
++            if flag in args:                       # main 等家族的可选件：模板里有才改，不凭空追加
++                _apply_flag_with_user(args, user_args, flag, v)
++        else:
++            # hy4/dsv41 的 companion flag 是该家族引擎的标准 flag（官方 config() 都会写），追加安全；
++            # 也让「新建的骨架模板」填了路径就能生效（骨架 args 不预置可选件占位）。
++            _apply_flag_with_user(args, user_args, flag, v)
++        mkey = key_mirror.get((family, pkey))
++        if mkey and mkey in cfg:
++            cfg[mkey] = v
++    if (paths.get("tokenizer") or "").strip():
++        cfg["tokenizer"] = paths["tokenizer"].strip()
++    for key, _label, _hint, _kind, _choices, flag, cfg_key in family_param_defs(family):
++        v = str(params.get(key, "")).strip()
++        if not v:
++            continue
++        if key == "max_context":
++            v = parse_ctx(v)
++        if key == "kv" and family == "hy4":
++            # Hy4.1：官方顶层 cfg["kv"] 存语义值（fp16/int8），args 里才是引擎写法（int8 -> q8_0，
++            # fp16 -> f16，且 fp16 仅在引擎 caps 有 kv_q8 时写）。args 已有 --kv 才替换；没有时
++            # 仅 int8 需要追加（fp16 是引擎默认，不凭空加 flag）。
++            kv_sem = str(params.get(key, "")).strip().lower()
++            if kv_sem in ("int8", "fp16"):
++                cfg["kv"] = kv_sem
++            if "--kv" in args:
++                _apply_flag_with_user(args, user_args, "--kv",
++                                      {"int8": "q8_0", "fp16": "f16"}.get(kv_sem, kv_sem))
++            elif kv_sem == "int8":
++                _apply_flag_with_user(args, user_args, "--kv", "q8_0")
++            continue
++        if key == "port":
++            try:
++                cfg["port"] = int(v)
++            except ValueError:
++                cfg["port"] = 8080
++            continue
++        if flag:
++            _apply_flag_with_user(args, user_args, flag, v)
++        elif cfg_key:
++            cfg[cfg_key] = v
++    cfg["args"] = args
++    cfg["args_written"] = list(args)
++    if user_args:
++        cfg["user_args"] = user_args
++    else:
++        cfg.pop("user_args", None)
++    if engine_log is not None:
++        cfg["log"] = str(engine_log)
++    try:
++        cfg["port"] = int(params.get("port", cfg.get("port", 8080)))
++    except (ValueError, TypeError):
++        pass
++    return cfg
++
++
+ def build_run_config(profile: dict, engine_log: Path | None = None, cwd: Path | None = None) -> dict:
+     # profiles.json 里存的是相对路径；这里统一还原成绝对，避免依赖调用方/CWD。
+     cfg_path = Path(from_portable(profile["config"]))
+@@ -1309,6 +1635,11 @@
+     else:
+         raise FileNotFoundError(f"模板与 profile.base 都不存在：{cfg_path}")
+     cfg = json.loads(json.dumps(template))
++    family = _family_of_cfg(template)
++    if family != "qwen4":
++        # 1.8.3：Hy4.1-Flash / DeepSeek-V4.1 / 主引擎模板按各自参数表覆盖，不写任何 Qwen4 专用键
++        return _build_run_config_other(profile, cfg, family, engine_log)
++
+     params = profile.get("params", {})
+     if str(params.get("model_name", "")).strip():
+         cfg["model_name"] = str(params["model_name"]).strip()
+@@ -1323,6 +1654,10 @@
+     args = list(cfg.get("args") or [])
+     paths = {k: from_portable(v) for k, v in (profile.get("paths") or {}).items()}
+     params = profile.get("params", {})
++    # 1.8.3：Terminal 0.2.47+ 只把 user_args 里的 --prefill / --spec 当成「用户显式指定」，
++    # 写在 args 里会被按显卡默认值改写（--prefill 4096 -> auto；--spec -> 自动窗口）。
++    # 启动器管理的这两个标志统一放进 user_args，其余 user_args（模板自带）原样保留。
++    user_args = [str(x) for x in (cfg.get("user_args") or []) if str(x).strip()]
+ 
+     for key, flag in PATH_FLAGS.items():
+         v = (paths.get(key) or "").strip()
+@@ -1339,6 +1674,8 @@
+         set_flag(args, "--ple-gguf", ple_hires)
+ 
+     for key, _label, _hint, _kind, _choices, flag, cfg_key in PARAMS:
++        if key in ("prefill", "spec"):
++            continue                                  # 单独处理（写 user_args）
+         v = str(params.get(key, "")).strip()
+         if not v:
+             continue
+@@ -1346,6 +1683,16 @@
+             set_flag(args, flag, v)
+         elif cfg_key and cfg_key != "port":
+             cfg[cfg_key] = v
++    # 预填充：auto = 终端/引擎按显存自动选块；数字 = 固定块大小（进 user_args，终端不再改写）
++    pf = str(params.get("prefill", "")).strip()
++    user_args = _list_remove_flag(user_args, "--prefill")
++    if pf:
++        if pf.lower() == "auto" or not pf.isdigit() or int(pf) <= 0:
++            # 非法手输（非数字/0）按 auto 处理，避免把坏值写进引擎参数
++            set_flag(args, "--prefill", "auto")
++        else:
++            set_flag(args, "--prefill", pf)
++            user_args += ["--prefill", pf]
+     # JSON booleans/ints for the fields the engine reads as such.
+     if "memory_guard" in params:
+         cfg["memory_guard"] = str(params.get("memory_guard", "off")).strip().lower() in ("on", "yes", "1", "true")
+@@ -1358,15 +1705,20 @@
+         cfg["gpu"] = 0
+ 
+     mmproj = (paths.get("mmproj") or "").strip()
+-    vision_on = str(params.get("vision", "off")).strip().lower() in ("on", "yes", "1", "true")
++    vis_low = str(params.get("vision", "off")).strip().lower()
++    vision_on = vis_low in ("on", "yes", "1", "true", "cpu", "gpu",
++                            "on（cpu）", "on(cpu)", "on（gpu 动态）", "on(gpu 动态)", "on(gpu)")
++    vision_gpu = vis_low in ("gpu", "on（gpu 动态）", "on(gpu 动态)", "on(gpu)")
+     if vision_on and mmproj and Path(mmproj).is_file():
+         vexe = find_strata_vision_exe()
+         if vexe:
++            # 1.8.3：on（GPU 动态）→ vision.gpu=True，Terminal 0.2.48 会自动启用弹性 GPU 视觉
++            # （12GB 卡临时挪专家→GPU 编码→立刻释放，0 MiB 常驻）；on/on（CPU）→ 维持 CPU 读图。
+             cfg["vision"] = {
+                 "exe": vexe,
+                 "mmproj": mmproj,
+                 "model": (paths.get("native") or "").strip(),
+-                "gpu": False,
++                "gpu": bool(vision_gpu),
+                 "max_tokens": VISION_MAX_TOKENS,
+             }
+             if "--vision" not in args:
+@@ -1417,15 +1769,18 @@
+         set_flag(args, "--draft-model", df2_pack)
+         set_flag(args, "--draft-tap", "block-input")
+         # 「DFlash2 草稿深度」= params.spec：留空/0（或 <2）自动用 6；填有效数字（如 8）原样传给引擎 --spec。
++        # 1.8.3：同时写入 user_args，否则 Terminal 的 drafting.apply 会用自己算的默认窗口覆盖它。
+         dspec = str(params.get("spec", "")).strip()
+         dspec_val = str(int(dspec)) if dspec.isdigit() and int(dspec) >= 2 else "6"
+         set_flag(args, "--spec", dspec_val)
++        user_args = _list_remove_flag(user_args, "--spec") + ["--spec", dspec_val]
+     elif drafting_mode == "off" or not mtp_rt or not mtp_ready(mtp_rt):
+         cfg.pop("qwen4_mtp", None)
+         cfg.pop("draft_model", None)
+         cfg["qwen4_mtp_mode"] = "off"
+         cfg["mtp"] = False
+         cfg["drafting"] = "off"
++        user_args = _list_remove_flag(user_args, "--spec")
+     else:
+         cfg["qwen4_mtp"] = str(mtp_rt)
+         cfg["qwen4_mtp_mode"] = "auto"
+@@ -1434,9 +1789,14 @@
+         msp = str(params.get("mtp_spec", "")).strip()
+         if msp.isdigit():
+             cfg["qwen4_mtp_spec"] = int(msp)
++        user_args = _list_remove_flag(user_args, "--spec")
+ 
+     cfg["args"] = args
+     cfg["args_written"] = list(args)
++    if user_args:
++        cfg["user_args"] = user_args
++    else:
++        cfg.pop("user_args", None)
+     try:
+         cfg["port"] = int(params.get("port", 8080))
+     except (ValueError, TypeError):
+@@ -1486,9 +1846,56 @@
+     return ""
+ 
+ 
++def _profile_from_config_other(cfg: dict, cfg_path: Path, display_name: str, family: str) -> dict:
++    """1.8.3：Hy4.1-Flash / DeepSeek-V4.1 / 主引擎的 run config 反解成通用 profile。"""
++    args = list(cfg.get("args") or [])
++    paths = {k: "" for k, _l, _f, _e in PATHS}
++    paths["pack"] = extract_flag(args, "--pack")
++    paths["native"] = (extract_flag(args, "--native") or extract_flag(args, "--model")
++                       or extract_flag(args, "--gguf") or str(cfg.get("model") or cfg.get("native") or ""))
++    paths["ple"] = extract_flag(args, "--ple-gguf")
++    # companion 路径：args flag 优先，回落到官方 config 键（dsv41_engram / dsv41_dspark / dsv41_mmproj / hy4_engram）
++    paths["engram"] = (extract_flag(args, "--engram") or str(cfg.get("dsv41_engram")
++                       or cfg.get("hy4_engram") or "")).strip()
++    paths["draft"] = (extract_flag(args, "--draft-model") or extract_flag(args, "--dspark-gguf")
++                      or str(cfg.get("dsv41_dspark") or "")).strip()
++    paths["tokenizer"] = str(cfg.get("tokenizer") or "")
++    paths["mmproj"] = str((cfg.get("vision") or {}).get("mmproj") or extract_flag(args, "--mmproj")
++                          or extract_flag(args, "--vision-shard") or cfg.get("dsv41_mmproj") or "")
++    params = {"port": int(cfg.get("port") or 8080)}
++    if family == "hy4":
++        ctx = extract_flag(args, "--context")
++        if ctx:
++            params["max_context"] = ctx
++        kvv = extract_flag(args, "--kv")
++        params["kv"] = "int8" if kvv in ("q8_0", "q8") else "fp16"
++    elif family == "dsv41":
++        ctx = extract_flag(args, "--max-context")
++        if ctx:
++            params["max_context"] = ctx
++    else:
++        ctx = extract_flag(args, "--max-context") or extract_flag(args, "--context")
++        if ctx:
++            params["max_context"] = ctx
++    params["base_model"] = str(cfg.get("base_model") or cfg.get("hy4_gguf_build") or cfg.get("model_name") or "")
++    params["model_name"] = str(cfg.get("model_name") or "")
++    return {
++        "name": display_name or str(cfg.get("display_name") or cfg.get("model_name") or cfg_path.stem),
++        "config": str(cfg_path),
++        "family": family,
++        "paths": paths,
++        "params": params,
++        "base": to_portable_tree(cfg),
++        "base_hash": sha256_file(Path(cfg_path)),
++    }
++
++
+ def profile_from_config(cfg_path: Path, display_name: str) -> dict:
+     """把引擎生成的 run config 反解成启动器 profile（与「模型与地址」字段一一对应）。"""
+     cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8-sig"))
++    family = _family_of_cfg(cfg)
++    if family != "qwen4":
++        return _profile_from_config_other(cfg, Path(cfg_path), display_name, family)
+     args = list(cfg.get("args") or [])
+     vision = cfg.get("vision") or {}
+     paths = {
+@@ -1525,7 +1932,7 @@
+         params["thinking"] = str(cfg["thinking"])
+     if cfg.get("qwen4_mtp_spec"):
+         params["mtp_spec"] = str(cfg["qwen4_mtp_spec"])
+-    params["vision"] = "on" if vision else "off"
++    params["vision"] = (VISION_GPU_LABEL if vision.get("gpu") is True else VISION_CPU_LABEL) if vision else "off"
+     params["engram"] = "builtin（内置 IQ4_NL）"
+     if paths["ple_hires"]:
+         params["engram"] = "q8_0（高精度）"
+@@ -1564,6 +1971,7 @@
+     return {
+         "name": display_name or str(cfg.get("display_name") or cfg.get("model_name") or Path(cfg_path).stem),
+         "config": str(cfg_path),
++        "family": "qwen4",
+         "paths": paths,
+         "params": params,
+         # 整份模板快照（路径已相对化）：以后模板新增的键/路径不必再改 profile 结构
+@@ -1901,6 +2309,10 @@
+         self.tpl_hint.pack(anchor="w", pady=(4, 0))
+         self.tpl_hint.pack_forget()
+ 
++        self.paths_family_lb = ctk.CTkLabel(wrap, text="", font=self.f_small, text_color=c["accent"],
++                                            anchor="w", justify="left")
++        self.paths_family_lb.pack(anchor="w", padx=(132, 0), pady=(0, 2))
++
+         ctk.CTkLabel(head, text="base_model", width=120, anchor="e", font=self.f_label,
+                      text_color=c["muted"]).grid(row=2, column=0, sticky="e", padx=(0, 12), pady=6)
+         self.base_model_combo = ctk.CTkComboBox(
+@@ -1915,20 +2327,62 @@
+                      text_color=c["muted"]).grid(row=3, column=0, sticky="e", padx=(0, 12), pady=6)
+         self.model_name_entry = self._entry(head, self.model_name_var)
+         self.model_name_entry.grid(row=3, column=1, sticky="we", pady=6)
+-        ctk.CTkLabel(wrap, text="base_model 必须对应 Qwen4 已知构建；手填不在下拉列表的值可能导致 MTP 不可用。",
+-                     font=self.f_small, text_color=c["muted"], anchor="w").pack(anchor="w", padx=(132, 0), pady=(0, 8))
++        self.base_model_hint = ctk.CTkLabel(wrap, text="base_model 必须对应 Qwen4 已知构建；手填不在下拉列表的值可能导致 MTP 不可用。",
++                                            font=self.f_small, text_color=c["muted"], anchor="w", justify="left",
++                                            wraplength=820)
++        self.base_model_hint.pack(anchor="w", padx=(132, 0), pady=(0, 8))
+         head.columnconfigure(1, weight=1)
+ 
+         ctk.CTkLabel(wrap, text="模型文件路径", font=self.f_label, text_color=c["accent"],
+                      anchor="w").pack(anchor="w", pady=(14, 6))
+         ctk.CTkFrame(wrap, fg_color=c["border"], height=1, corner_radius=0).pack(fill="x")
+ 
+-        body = ctk.CTkFrame(wrap, fg_color="transparent")
+-        body.pack(fill="both", expand=True, pady=(8, 0))
+-        for r, (key, label, is_file, is_engram) in enumerate(PATHS):
+-            ctk.CTkLabel(body, text=label, width=120, anchor="e", font=self.f_label,
++        self.paths_body = ctk.CTkFrame(wrap, fg_color="transparent")
++        self.paths_body.pack(fill="both", expand=True, pady=(8, 0))
++        self.paths_body.columnconfigure(1, weight=1)
++
++        self.scan_row = ctk.CTkFrame(wrap, fg_color="transparent")
++        self.scan_row.pack(fill="x", pady=(6, 0))
++        ctk.CTkLabel(self.scan_row, text="", width=120, font=self.f_label,
++                     text_color=c["muted"]).pack(side="left")
++        self.scan_hint = ctk.CTkLabel(self.scan_row, text="", font=self.f_small, text_color=c["muted"], anchor="w")
++        self.scan_hint.pack(side="left", fill="x", expand=True)
++        self._ghost_btn(self.scan_row, "扫描 engram 表", self._refresh_engram_candidates, width=120, height=28).pack(side="right")
++
++        self._paths_family = ""
++        self._path_defs = list(PATHS)
++        self.ple_combo = None
++        self.dflash2_fetch_btn = None
++        self._render_paths_for_family("qwen4")
++
++    def _render_paths_for_family(self, family: str):
++        """2.0：模型与地址页按模型家族重建路径字段（Qwen4 原 9 项；Hy4.1 / DeepSeek / 主引擎各自适用项）。"""
++        if not hasattr(self, "paths_body"):
++            return
++        family = family if family in PATH_SETS else "qwen4"
++        if family == getattr(self, "_paths_family", "") and getattr(self, "path_vars", None):
++            return
++        c = self.c
++        for w in list(self.paths_body.winfo_children()):
++            w.destroy()
++        self.path_vars = {}
++        self.ple_combo = None
++        self.dflash2_fetch_btn = None
++        defs = family_path_defs(family)
++        self._path_defs = defs
++        self._paths_family = family
++        if hasattr(self, "paths_family_lb"):
++            self.paths_family_lb.configure(text=f"当前模型家族：{family_display(family)}")
++        if hasattr(self, "base_model_combo"):
++            self.base_model_combo.configure(values=QWEN4_BASE_MODELS if family == "qwen4" else [])
++        if hasattr(self, "base_model_hint"):
++            self.base_model_hint.configure(
++                text="base_model 必须对应 Qwen4 已知构建；手填不在下拉列表的值可能导致 MTP 不可用。" if family == "qwen4"
++                else "base_model / 模型标识 来自官方 run 配置（一般不用改）；切换上方模型会自动切回对应家族的字段。")
++        for r, (key, label, is_file, is_engram) in enumerate(defs):
++            ctk.CTkLabel(self.paths_body, text=label, width=120, anchor="e", font=self.f_label,
+                          text_color=c["muted"]).grid(row=r, column=0, sticky="e", padx=(0, 12), pady=5)
+-            row = ctk.CTkFrame(body, fg_color="transparent")
++            row = ctk.CTkFrame(self.paths_body, fg_color="transparent")
+             row.grid(row=r, column=1, sticky="we", pady=5)
+             var = tk.StringVar()
+             self.path_vars[key] = var
+@@ -1947,15 +2401,11 @@
+                 self.dflash2_fetch_btn = self._ghost_btn(row, "获取 DFlash2", self._fetch_dflash2,
+                                                        width=96, height=34)
+                 self.dflash2_fetch_btn.pack(side="left", padx=(6, 0))
+-        body.columnconfigure(1, weight=1)
+-
+-        scan_row = ctk.CTkFrame(wrap, fg_color="transparent")
+-        scan_row.pack(fill="x", pady=(6, 0))
+-        ctk.CTkLabel(scan_row, text="", width=120, font=self.f_label,
+-                     text_color=c["muted"]).pack(side="left")
+-        self.scan_hint = ctk.CTkLabel(scan_row, text="", font=self.f_small, text_color=c["muted"], anchor="w")
+-        self.scan_hint.pack(side="left", fill="x", expand=True)
+-        self._ghost_btn(scan_row, "扫描 engram 表", self._refresh_engram_candidates, width=120, height=28).pack(side="right")
++        if hasattr(self, "scan_row"):
++            if family == "qwen4":
++                self.scan_row.pack(fill="x", pady=(6, 0))
++            else:
++                self.scan_row.pack_forget()
+ 
+     def _sync_drafter_fields(self):
+         """草稿器为 dflash2 时 MTP 草稿深度不参与启动（MTP 层不加载），输入框置灰提示；MTP/其它模式恢复可编辑，行为不变。
+@@ -1993,18 +2443,47 @@
+                      text_color=c["accent"], anchor="w").pack(anchor="w", pady=(0, 6))
+         ctk.CTkFrame(wrap, fg_color=c["border"], height=1, corner_radius=0).pack(fill="x")
+ 
+-        grid = ctk.CTkFrame(wrap, fg_color="transparent")
+-        grid.pack(fill="both", expand=True, pady=(10, 0))
+-
+-        int_params = [p for p in PARAMS if p[3] == "int"]
+-        combo_params = [p for p in PARAMS if p[3] == "combo"]
++        self.params_family_lb = ctk.CTkLabel(wrap, text="", font=self.f_small,
++                                             text_color=c["muted"], anchor="w", justify="left")
++        self.params_family_lb.pack(anchor="w", pady=(6, 0))
+ 
+-        left = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
+-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+-        ctk.CTkLabel(left, text="数值参数", font=self.f_small, text_color=c["muted"],
++        grid = ctk.CTkFrame(wrap, fg_color="transparent")
++        grid.pack(fill="both", expand=True, pady=(6, 0))
++        self.params_left = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
++        self.params_left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
++        self.params_right = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
++        self.params_right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
++        grid.columnconfigure(0, weight=1)
++        grid.columnconfigure(1, weight=1)
++        self._params_family = ""
++        self._param_defs = list(PARAMS)
++        self._render_params_for_family("qwen4")
++
++    def _render_params_for_family(self, family: str):
++        """1.8.3：按模型家族重建运行参数控件（Qwen4 原表；Hy4.1 / DeepSeek 各自精简表，互不影响）。"""
++        if not hasattr(self, "params_left") or not hasattr(self, "params_right"):
++            return
++        family = family if family in PARAM_SETS else "qwen4"
++        if family == getattr(self, "_params_family", "") and getattr(self, "param_vars", None):
++            return
++        c = self.c
++        for frame in (self.params_left, self.params_right):
++            for w in list(frame.winfo_children()):
++                w.destroy()
++        self.param_vars = {}
++        self.mtp_spec_entry = None
++        defs = family_param_defs(family)
++        self._param_defs = defs
++        self._params_family = family
++        int_params = [p for p in defs if p[3] == "int"]
++        combo_params = [p for p in defs if p[3] in ("combo", "combo_edit")]
++        if hasattr(self, "params_family_lb"):
++            self.params_family_lb.configure(
++                text=f"当前模型家族：{family_display(family)} · 只显示该家族适用的参数（切换上方模型自动切换）")
++        ctk.CTkLabel(self.params_left, text="数值参数", font=self.f_small, text_color=c["muted"],
+                      anchor="w").pack(anchor="w", padx=14, pady=(10, 2))
+         for key, label, hint, _kind, _choices, _flag, _cfg in int_params:
+-            row = ctk.CTkFrame(left, fg_color="transparent")
++            row = ctk.CTkFrame(self.params_left, fg_color="transparent")
+             row.pack(fill="x", padx=14, pady=4)
+             ctk.CTkLabel(row, text=label, width=104, anchor="w", font=self.f_label,
+                          text_color=c["text"]).pack(side="left")
+@@ -2023,27 +2502,31 @@
+                 if key == "mtp_spec":
+                     self.mtp_spec_entry = ent
+             ctk.CTkLabel(row, text=hint, font=self.f_small, text_color=c["muted"]).pack(side="left")
+-
+-        right = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
+-        right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+-        ctk.CTkLabel(right, text="选项参数", font=self.f_small, text_color=c["muted"],
++        ctk.CTkLabel(self.params_right, text="选项参数", font=self.f_small, text_color=c["muted"],
+                      anchor="w").pack(anchor="w", padx=14, pady=(10, 2))
+-        for key, label, _hint, _kind, choices, _flag, _cfg in combo_params:
+-            row = ctk.CTkFrame(right, fg_color="transparent")
++        for key, label, _hint, kind, choices, _flag, _cfg in combo_params:
++            row = ctk.CTkFrame(self.params_right, fg_color="transparent")
+             row.pack(fill="x", padx=14, pady=4)
+             ctk.CTkLabel(row, text=label, width=104, anchor="w", font=self.f_label,
+                          text_color=c["text"]).pack(side="left")
+             var = tk.StringVar()
+             self.param_vars[key] = var
+-            ctk.CTkOptionMenu(row, variable=var, values=choices, width=140, height=34,
+-                              corner_radius=8, font=self.f_label, fg_color=c["field"],
+-                              button_color=c["accent"], button_hover_color=c["accent_hover"],
+-                              text_color=c["text"]).pack(side="left")
+-
+-        grid.columnconfigure(0, weight=1)
+-        grid.columnconfigure(1, weight=1)
++            if kind == "combo_edit":
++                # 可编辑下拉：可选预设，也可直接手输自定义值（如预填充 4096 / 8192）
++                ctk.CTkComboBox(row, variable=var, values=list(choices or []), width=140, height=34,
++                                corner_radius=8, font=self.f_label, fg_color=c["field"],
++                                border_color=c["border"], button_color=c["accent"],
++                                button_hover_color=c["accent_hover"], text_color=c["text"],
++                                dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
++                                dropdown_hover_color=c["btn_ghost_hover"]).pack(side="left")
++            else:
++                ctk.CTkOptionMenu(row, variable=var, values=choices, width=140, height=34,
++                                  corner_radius=8, font=self.f_label, fg_color=c["field"],
++                                  button_color=c["accent"], button_hover_color=c["accent_hover"],
++                                  text_color=c["text"]).pack(side="left")
++        if "drafting" in self.param_vars:
++            self.param_vars["drafting"].trace_add("write", lambda *_: self._sync_drafter_fields())
+         self._sync_drafter_fields()
+-        self.param_vars["drafting"].trace_add("write", lambda *_: self._sync_drafter_fields())
+ 
+     # ---------- 引擎下载页 ----------
+     def _build_tab_engine(self, parent):
+@@ -2067,7 +2550,7 @@
+                                             text_color=c["muted"], anchor="w", wraplength=840, justify="left")
+         self.engine_check_lb.pack(anchor="w", padx=14, pady=(2, 6))
+         ctk.CTkLabel(card,
+-                     text="引擎二选一：q4_lite → Qwen4-35B-A3B；主引擎 → Qwen3.8-Flash-Next / Qwen3.6-35B-A3B",
++                     text="引擎按模型选择：q4_lite → Qwen4-35B-A3B；hy4 → Hy4.1-Flash；dsv41 → DeepSeek-V4.1-Flash-1214；主引擎 → Qwen3.8-Flash-Next / Qwen3.6-35B-A3B",
+                      font=self.f_small, text_color=c["muted"], anchor="w", justify="left",
+                      wraplength=840).pack(anchor="w", padx=14, pady=(0, 6))
+ 
+@@ -2075,14 +2558,15 @@
+         choices.pack(fill="x", padx=14, pady=(0, 4))
+         self.update_vars = {}
+         self.update_checks = {}
+-        for key, label in (("engine", "引擎"), ("q4_lite", "q4_lite"), ("control", "Control"), ("terminal", "Terminal 程序")):
++        for idx, (key, label) in enumerate((("engine", "引擎"), ("q4_lite", "q4_lite"), ("hy4", "hy4（Hy4.1-Flash）"),
++                                            ("dsv41", "dsv41（DeepSeek-V4.1）"), ("control", "Control"), ("terminal", "Terminal 程序"))):
+             var = tk.BooleanVar(value=False)
+             cb = ctk.CTkCheckBox(choices, text=label + "（未检查）", variable=var,
+                                  font=self.f_small, checkbox_width=18, checkbox_height=18,
+                                  corner_radius=4, border_width=2, text_color=c["muted"],
+                                  fg_color=c["accent"], hover_color=c["accent_hover"],
+                                  command=self._refresh_update_button)
+-            cb.pack(side="left", padx=(0, 18))
++            cb.grid(row=idx // 3, column=idx % 3, sticky="w", padx=(0, 18), pady=3)
+             self.update_vars[key] = var
+             self.update_checks[key] = cb
+ 
+@@ -2102,7 +2586,11 @@
+                                                   fg_color=c["red"], hover_color=c["red_hover"],
+                                                   text_color="#ffffff", font=self.f_small,
+                                                   command=self._uninstall_selected_components, state="disabled")
+-        self.engine_uninstall_btn.pack(side="left")
++        self.engine_uninstall_btn.pack(side="left", padx=(0, 8))
++        # 环境修复（换显卡后重装引擎）：与检查更新/更新安装/卸载同一行
++        ctk.CTkButton(btns, text="环境修复（换显卡后重装引擎）", width=200, height=34, corner_radius=8,
++                      fg_color=c["btn_ghost"], hover_color=c["btn_ghost_hover"], text_color=c["text"],
++                      font=self.f_small, command=self._env_repair).pack(side="left")
+ 
+         ctk.CTkLabel(wrap, text="Strata 安装（程序）", font=self.f_label,
+                      text_color=c["accent"], anchor="w").pack(anchor="w", pady=(4, 6))
+@@ -2181,7 +2669,7 @@
+                       fg_color=c["btn_ghost"], hover_color=c["btn_ghost_hover"], text_color=c["text"],
+                       font=self.f_small, command=self._pick_engine_package).pack(side="left", padx=(0, 8))
+         self.engine_dl_choice = ctk.CTkComboBox(
+-            inst_btns, values=["q4_lite（Qwen4 专用）", "主引擎（Qwen3.8/3.6）"],
++            inst_btns, values=["q4_lite（Qwen4 专用）", "hy4（Hy4.1-Flash 专用）", "dsv41（DeepSeek-V4.1 专用）", "主引擎（Qwen3.8/3.6）"],
+             width=190, height=34, corner_radius=8, font=self.f_small,
+             fg_color=c["field"], border_color=c["border"], button_color=c["accent"],
+             button_hover_color=c["accent_hover"], text_color=c["text"],
+@@ -2475,12 +2963,17 @@
+             self._load_selected()
+ 
+     def _refresh_engram_candidates(self):
++        if "ple" not in getattr(self, "path_vars", {}):
++            return                      # 非 Qwen4 家族没有 PLE 候选下拉
+         cands = scan_engram_candidates([self.models_root, BASE / "runtime" / "models"])
+         cur = (self.path_vars.get("ple", tk.StringVar()).get() or "").strip()
+         if cur and cur not in cands:
+             cands.insert(0, cur)
+-        if hasattr(self, "ple_combo"):
+-            self.ple_combo.configure(values=cands)
++        if getattr(self, "ple_combo", None) is not None:
++            try:
++                self.ple_combo.configure(values=cands)
++            except Exception:
++                pass
+         n = len(cands)
+         if hasattr(self, "scan_hint"):
+             self.scan_hint.configure(
+@@ -2509,14 +3002,28 @@
+         else:
+             self.config_var.set(cfg_now)
+             self._set_tpl_hint("")
+-        self.base_model_var.set(p.get("params", {}).get("base_model", "UD-IQ4_XS"))
+-        self.model_name_var.set(p.get("params", {}).get("model_name", "qwen4-35b-a3b-ud-iq4_xs"))
++        fam = profile_family(p)
++        # 2.0：参数页与模型与地址页都随所选模型家族切换（Qwen4 / Hy4.1 / DeepSeek / 主引擎）
++        if hasattr(self, "_render_params_for_family"):
++            self._render_params_for_family(fam)
++        if hasattr(self, "_render_paths_for_family"):
++            self._render_paths_for_family(fam)
++        pparams = p.get("params", {}) or {}
++        if fam == "qwen4":
++            self.base_model_var.set(pparams.get("base_model", "UD-IQ4_XS"))
++            self.model_name_var.set(pparams.get("model_name", "qwen4-35b-a3b-ud-iq4_xs"))
++        else:
++            self.base_model_var.set(pparams.get("base_model", ""))
++            self.model_name_var.set(pparams.get("model_name", ""))
+         for k in self.path_vars:
+             self.path_vars[k].set((p.get("paths", {}).get(k) or ""))
+         for k in self.param_vars:
+-            val = p.get("params", {}).get(k, _BASE_PARAMS.get(k, ""))
++            default = _BASE_PARAMS.get(k, "") if fam == "qwen4" else ""
++            val = pparams.get(k, default)
+             if k == "max_context":
+                 val = fmt_ctx(val)
++            elif k == "vision" and str(val).strip().lower() == "on":
++                val = VISION_CPU_LABEL      # 旧配置的 on 语义 = CPU 读图，保持不变
+             self.param_vars[k].set(str(val))
+         self._refresh_engram_candidates()
+         self._sync_drafter_fields()
+@@ -2541,34 +3048,132 @@
+         # 否则用户不点保存直接关掉启动器就会永久丢失来源信息。
+         if cfg_ui:
+             p["config"] = cfg_ui
+-        p["paths"] = {k: v.get().strip() for k, v in self.path_vars.items()}
+-        params = {k: v.get().strip() for k, v in self.param_vars.items()}
+-        params["base_model"] = self.base_model_var.get().strip() or "UD-IQ4_XS"
+-        params["model_name"] = self.model_name_var.get().strip()
+-        if not params["model_name"]:
+-            params["model_name"] = "qwen4-35b-a3b-" + params["base_model"].lower()
++        fam = profile_family(p)
++        # 2.0：只更新当前家族路径页上的字段，其它家族的键原样保留（切换模型不丢路径）
++        paths = dict(p.get("paths") or {})
++        for k, v in self.path_vars.items():
++            paths[k] = v.get().strip()
++        p["paths"] = paths
++        # 1.8.3：只更新当前家族参数页上的字段，其它家族的键原样保留（切换模型不丢参数）
++        params = dict(p.get("params") or {})
++        for k, v in self.param_vars.items():
++            params[k] = v.get().strip()
++        if fam == "qwen4":
++            params["base_model"] = self.base_model_var.get().strip() or "UD-IQ4_XS"
++            params["model_name"] = self.model_name_var.get().strip()
++            if not params["model_name"]:
++                params["model_name"] = "qwen4-35b-a3b-" + params["base_model"].lower()
++        else:
++            bm = self.base_model_var.get().strip()
++            mn = self.model_name_var.get().strip()
++            if bm:
++                params["base_model"] = bm
++            if mn:
++                params["model_name"] = mn
+         if params.get("max_context"):
+             params["max_context"] = parse_ctx(params["max_context"])
+         try:
+             params["port"] = int(params.get("port", "8080"))
+-        except ValueError:
++        except (ValueError, TypeError):
+             params["port"] = 8080
+         p["params"] = params
++        p["family"] = fam
+         self.profiles[i] = p
+         return p
+ 
++    def _ask_new_family(self):
++        """2.0.1：「新建」先选模型家族。返回 family（qwen4/hy4/dsv41/main）或 None（取消）。"""
++        dlg = ctk.CTkToplevel(self.root)
++        dlg.title("新建模型配置")
++        dlg.geometry("460x250")
++        dlg.transient(self.root)
++        dlg.grab_set()
++        dlg.attributes("-topmost", True)
++        c = self.c
++        chosen = {"family": None}
++
++        ctk.CTkLabel(dlg, text="要新建哪个模型家族的配置？", font=self.f_label,
++                     text_color=c["text"]).pack(pady=(18, 4))
++        ctk.CTkLabel(dlg, text="Hy4.1 / DeepSeek / 主引擎按官方模板骨架生成：填好路径即可用；\n未安装对应引擎也可以先生成，仅启动前需要先装引擎。",
++                     font=self.f_small, text_color=c["muted"], justify="center").pack(pady=(0, 12))
++
++        row = ctk.CTkFrame(dlg, fg_color="transparent")
++        row.pack(pady=6)
++        opts = [("qwen4", "Qwen4-35B-A3B"), ("hy4", "Hy4.1-Flash"),
++                ("dsv41", "DeepSeek-V4.1"), ("main", "Qwen3.6 / 3.8\n（主引擎）")]
++        def pick(fam):
++            chosen["family"] = fam
++            dlg.destroy()
++        for fam, label in opts:
++            ctk.CTkButton(row, text=label, width=100, height=56, corner_radius=8,
++                          font=self.f_label, fg_color=c["card2"], border_width=1,
++                          border_color=c["border"], hover_color=c["btn_ghost_hover"],
++                          text_color=c["text"], command=lambda f=fam: pick(f)).pack(side="left", padx=6)
++        ctk.CTkButton(dlg, text="取消", width=90, height=30, corner_radius=8, font=self.f_small,
++                      fg_color="transparent", border_width=1, border_color=c["border"],
++                      hover_color=c["btn_ghost_hover"], text_color=c["muted"],
++                      command=dlg.destroy).pack(pady=8)
++        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
++        self.root.wait_window(dlg)
++        return chosen["family"]
++
++    def _unique_profile_name(self, base: str) -> str:
++        """2.0.1：新档案名去重（连续新建不再都叫「新模型」导致下拉选错）。"""
++        names = {str(x.get("name") or "") for x in self.profiles}
++        if base not in names:
++            return base
++        i = 2
++        while f"{base} {i}" in names:
++            i += 1
++        return f"{base} {i}"
++
+     def _new_profile(self):
+         self._collect()
+-        newp = {
+-            "name": "新模型",
+-            "config": "",
+-            "paths": {k: "" for k, _l, _f, _e in PATHS},
+-            "params": dict(_BASE_PARAMS),
+-        }
+-        newp["params"].update({
+-            "base_model": "UD-IQ4_XS",
+-            "model_name": "qwen4-35b-a3b-ud-iq4_xs",
+-        })
++        family = self._ask_new_family()
++        if family is None:
++            return
++        if family == "qwen4":
++            newp = {
++                "name": self._unique_profile_name("新模型"),
++                "config": "",
++                "paths": {k: "" for k, _l, _f, _e in PATHS},
++                "params": dict(_BASE_PARAMS),
++            }
++            newp["params"].update({
++                "base_model": "UD-IQ4_XS",
++                "model_name": "qwen4-35b-a3b-ud-iq4_xs",
++            })
++        else:
++            # 2.0.1：按官方模板骨架生成（exe 用 component 引用；没有对应引擎也允许生成，仅弹窗提示）
++            tpl = json.loads(json.dumps(OFFICIAL_BLANK_TEMPLATES[family]))
++            tpl["cwd"] = str(self.strata_dir)
++            newp = {
++                "name": self._unique_profile_name("新模型"),
++                "config": "",
++                "family": family,
++                "paths": {k: "" for k, _l, _f, _e in PATHS},
++                "params": {"port": str(tpl.get("port", 8080))},
++                "base": tpl,
++                "base_hash": "",
++            }
++            if family == "hy4":
++                newp["params"]["max_context"] = "131072"
++                engine_ok, engine_label, guide = (self._shape_engine_ready("hy4-flash"),
++                                                  "hy4（Hy4.1-Flash）", "「引擎下载」页安装 hy4 引擎，再到「模型下载」页安装 Hy4.1-Flash 模型")
++            elif family == "dsv41":
++                newp["params"]["max_context"] = "32768"
++                engine_ok, engine_label, guide = (self._shape_engine_ready("deepseek41"),
++                                                  "dsv41（DeepSeek-V4.1）", "「引擎下载」页安装 dsv41 引擎，再到「模型下载」页安装 DeepSeek-V4.1-Flash-1214 模型")
++            else:
++                newp["params"]["max_context"] = "32768"
++                engine_ok, engine_label, guide = (self._main_engine_ready(),
++                                                  "主引擎（Qwen3.6 / 3.8）", "「引擎下载」页安装主引擎")
++            if not engine_ok:
++                messagebox.showwarning(
++                    "对应引擎未安装",
++                    f"{engine_label} 的引擎还没有安装。\n\n"
++                    "模板已按官方结构生成，不影响填写与保存；\n"
++                    f"启动前请先：{guide}。")
+         self.profiles.append(newp)
+         save_profiles(self.profiles)
+         self.profile_cb.set(newp["name"])
+@@ -2606,8 +3211,9 @@
+             self._set_tpl_hint("")
+ 
+     def _browse_path(self, key: str):
+-        is_file = dict((k, f) for k, _l, f, _e in PATHS)[key]
+-        label = dict((k, l) for k, l, _f, _e in PATHS)[key]
++        defs = getattr(self, "_path_defs", None) or PATHS
++        info = {k: (l, f) for k, l, f, _e in defs}.get(key) or dict((k, (l, f)) for k, l, f, _e in PATHS)[key]
++        label, is_file = info
+         if is_file:
+             p = filedialog.askopenfilename(title=f"选择 {label}",
+                                            filetypes=[("模型/草稿器", "*.gguf *.gguf_file *.bin *.pack"), ("所有文件", "*.*")])
+@@ -2793,11 +3399,37 @@
+             messagebox.showerror("配置错误", f"生成配置失败：\n{e}")
+             return
+ 
++        # 2.0.1：启动前按家族校验必填路径（Terminal 对空 tokenizer 直接拒绝，提前给出明确提示）；
++        # 非空但指向不存在的文件 → 警告确认后仍可启动（不静默失败）。
++        fam = profile_family(profile)
++        if fam != "qwen4":
++            pp = profile.get("paths") or {}
++            required = {"main": ("native", "tokenizer"),
++                        "hy4": ("native", "pack", "tokenizer"),
++                        "dsv41": ("native", "tokenizer")}.get(fam, ("native", "tokenizer"))
++            labels = {"native": "主权重路径", "pack": "模型包目录", "tokenizer": "分词器目录",
++                      "mmproj": "视觉投影 mmproj", "engram": "Engram 表", "draft": "草稿器", "ple": "第二分片 / PLE 表"}
++            missing = [labels.get(k, k) for k in required if not (pp.get(k) or "").strip()]
++            if missing:
++                messagebox.showerror(
++                    "配置未完成",
++                    "以下必填路径为空，无法启动：\n- " + "\n- ".join(missing) +
++                    "\n\n请在「模型与地址」页填写；或到「模型下载」页用官方安装（会自动生成这些路径）。")
++                return
++            bad = [f"{labels.get(k, k)}：{pp[k]}" for k, v in pp.items()
++                   if (v or "").strip() and k in labels and not Path(from_portable(v)).exists()]
++            if bad and not messagebox.askyesno(
++                    "路径不存在",
++                    "以下路径指向的文件/目录不存在（视觉等可选件会被引擎关闭）：\n- " +
++                    "\n- ".join(bad) + "\n\n仍要启动吗？"):
++                return
++
+         want_df2 = str(profile.get("params", {}).get("drafting", "")).strip().lower() == "dflash2"
+         if want_df2 and str(cfg.get("drafting") or "").strip().lower() == "dflash2":
+             dm = str(cfg.get("draft_model") or "").strip()
+-            if dm and not (self.path_vars.get("dflash2").get() or "").strip():
+-                self.path_vars["dflash2"].set(dm)
++            _pv = self.path_vars.get("dflash2")
++            if dm and _pv is not None and not (_pv.get() or "").strip():
++                _pv.set(dm)
+                 profile.setdefault("paths", {})["dflash2"] = to_portable(dm)
+                 save_profiles(self.profiles)
+                 self._append(f"[DFlash2] 自动找到草稿器并已填入路径：{dm}\n")
+@@ -3220,7 +3852,10 @@
+             return self.strata_dir / p.name
+         pack = str((profile.get("paths") or {}).get("pack", "")).strip()
+         if not pack:
+-            return None
++            native = str((profile.get("paths") or {}).get("native", "")).strip()
++            if not native:
++                return None
++            pack = native
+         stem = "strata-" + Path(pack).name
+         p = self.strata_dir / (stem + ".json")
+         n = 1
+@@ -3236,7 +3871,12 @@
+             return None
+         target.parent.mkdir(parents=True, exist_ok=True)
+         if not target.is_file():
+-            target.write_text(json.dumps(make_base_template(profile), ensure_ascii=False, indent=1), encoding="utf-8")
++            if profile_family(profile) != "qwen4" and isinstance(profile.get("base"), dict):
++                # 1.8.3：非 Qwen4 模板丢失时用整份快照恢复，绝不生成 Qwen4 模板
++                snap = from_portable_tree(profile["base"])
++                target.write_text(json.dumps(snap, ensure_ascii=False, indent=1), encoding="utf-8")
++            else:
++                target.write_text(json.dumps(make_base_template(profile), ensure_ascii=False, indent=1), encoding="utf-8")
+         profile["config"] = str(target)
+         cfg = build_run_config(profile, cwd=self.strata_dir)
+         backup = target.with_name(target.name + ".bak")
+@@ -3364,6 +4004,17 @@
+             )
+         else:
+             self.engine_current_text = "当前引擎：未安装（可用下方官方引擎包安装）"
++        # 2.0：多引擎并存时一并列出已装的模型专用引擎（q4_lite / hy4 / dsv41）
++        try:
++            shapes = []
++            for _shape in ("q4_lite", "hy4", "dsv41"):
++                _v = self._shape_engine_version(_shape)
++                if _v:
++                    shapes.append(f"{_shape} {_v}")
++            if shapes:
++                self.engine_current_text += "    | 已装模型引擎：" + "、".join(shapes)
++        except Exception:
++            pass
+         if hasattr(self, "engine_install_dir_var") and not (self.engine_install_dir_var.get() or "").strip():
+             self.engine_install_dir_var.set(data.get("components_dir") or str(self.components_dir))
+         self._update_engine_labels()
+@@ -3389,14 +4040,15 @@
+         if not hasattr(self, "update_checks"):
+             return
+         choices = (info or {}).get("choices") or {}
+-        labels = {"engine": "引擎", "q4_lite": "q4_lite", "control": "Control", "terminal": "Terminal 程序"}
++        labels = {"engine": "引擎", "q4_lite": "q4_lite", "hy4": "hy4（Hy4.1-Flash）", "dsv41": "dsv41（DeepSeek-V4.1）",
++                  "control": "Control", "terminal": "Terminal 程序"}
+         for key, label in labels.items():
+             cb = self.update_checks.get(key)
+             var = self.update_vars.get(key)
+             if cb is None or var is None:
+                 continue
+-            if key == "q4_lite" and key not in choices:
+-                installed = self._shape_engine_ready("qwen4-35b-a3b")
++            if key in SHAPE_CHECK_KEYS and key not in choices:
++                installed = self._shape_engine_ready(SHAPE_CHECK_KEYS[key])
+                 ch = {"available": True, "text": "已安装（可更新）" if installed else "未安装（可从官方仓库安装）"}
+             else:
+                 ch = choices.get(key) or {}
+@@ -3411,12 +4063,14 @@
+             installed = {
+                 "engine": self._main_engine_ready,
+                 "q4_lite": lambda: self._shape_engine_ready("qwen4-35b-a3b"),
++                "hy4": lambda: self._shape_engine_ready("hy4-flash"),
++                "dsv41": lambda: self._shape_engine_ready("deepseek41"),
+                 "control": self._control_installed,
+                 "terminal": lambda: self._strata_py().is_file(),
+             }.get(key, lambda: False)()
+             # 已安装的组件即使无更新，也允许勾选用于“卸载”；
+             # 未安装的引擎/Control 不自动勾选，避免一装 A 就自动勾 B。
+-            can_check = available or (installed and key in ("engine", "q4_lite"))
++            can_check = available or (installed and key in ("engine", "q4_lite", "hy4", "dsv41"))
+             cb.configure(text=f"{label}：{text}",
+                          state=("normal" if can_check and not self.busy else "disabled"),
+                          text_color=self.c["text"] if can_check else self.c["muted"])
+@@ -3431,7 +4085,7 @@
+             return
+         choices = (self.update_info or {}).get("choices") or {}
+         any_selected = any(
+-            self.update_vars[k].get() and (choices.get(k) or {}).get("available")
++            self.update_vars[k].get() and ((choices.get(k) or {}).get("available") or k in SHAPE_CHECK_KEYS)
+             for k in self.update_vars
+         )
+         self.engine_update_btn.configure(state="normal" if any_selected and not self.busy else "disabled")
+@@ -3441,8 +4095,8 @@
+         if not hasattr(self, "engine_uninstall_btn"):
+             return
+         sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
+-        can = (sel.get("engine") and self._main_engine_ready()) or (
+-            sel.get("q4_lite") and self._shape_engine_ready("qwen4-35b-a3b"))
++        can = (sel.get("engine") and self._main_engine_ready()) or any(
++            sel.get(k) and self._shape_engine_ready(fam) for k, fam in SHAPE_CHECK_KEYS.items())
+         self.engine_uninstall_btn.configure(state="normal" if can and not self.busy else "disabled")
+ 
+     def _uninstall_selected_components(self):
+@@ -3454,15 +4108,16 @@
+             v = self._main_engine_version()
+             if v:
+                 targets.append(("主引擎", v))
+-        if sel.get("q4_lite") and self._shape_engine_ready("qwen4-35b-a3b"):
+-            v = self._q4_lite_version()
+-            if v:
+-                targets.append(("q4_lite", v))
++        for key, fam in SHAPE_CHECK_KEYS.items():
++            if sel.get(key) and self._shape_engine_ready(fam):
++                v = self._shape_engine_version(SHAPE_BY_FAMILY.get(fam, key))
++                if v:
++                    targets.append((key, v))
+         if not targets:
+-            messagebox.showinfo("提示", "请先勾选已安装的主引擎或 q4_lite。")
++            messagebox.showinfo("提示", "请先勾选已安装的主引擎 / q4_lite / hy4 / dsv41。")
+             return
+         if sel.get("control") or sel.get("terminal"):
+-            messagebox.showinfo("提示", "Control/Terminal 暂不提供启动器内官方卸载；本次只处理主引擎/q4_lite。")
++            messagebox.showinfo("提示", "Control/Terminal 暂不提供启动器内官方卸载；本次只处理引擎组件。")
+         names = "、".join(f"{n} {v}" for n, v in targets)
+         if not messagebox.askyesno(
+                 "确认卸载",
+@@ -3518,10 +4173,7 @@
+             return
+         raw_sel = {k: bool(v.get()) for k, v in self.update_vars.items()}
+         choices = (self.update_info or {}).get("choices") or {}
+-        sel = {k: v and (choices.get(k) or {}).get("available") for k, v in raw_sel.items()}
+-        # q4_lite 可能不在 update --check 的 shape 列表里，但复选框仍要可安装
+-        if raw_sel.get("q4_lite") and "q4_lite" not in choices:
+-            sel["q4_lite"] = True
++        sel = {k: bool(v and ((choices.get(k) or {}).get("available") or k in SHAPE_CHECK_KEYS)) for k, v in raw_sel.items()}
+         if not any(sel.values()):
+             messagebox.showinfo("提示", "请至少勾选一个可更新的项目。")
+             return
+@@ -3533,6 +4185,10 @@
+             parts.append("引擎")
+         if sel.get("q4_lite"):
+             parts.append("q4_lite")
++        if sel.get("hy4"):
++            parts.append("hy4（Hy4.1-Flash 专用）")
++        if sel.get("dsv41"):
++            parts.append("dsv41（DeepSeek-V4.1 专用）")
+         if sel.get("control"):
+             parts.append("Control")
+         if sel.get("terminal"):
+@@ -3548,33 +4204,93 @@
+         self._restart = None
+         threading.Thread(target=self._selected_update_worker, args=(was_running, sel), daemon=True).start()
+ 
+-    def _install_q4_lite_in_worker(self, cancel: threading.Event) -> int:
+-        """在“更新/安装选中项”线程里同步安装 q4_lite，供单选和混选共用。"""
++    def _env_repair(self):
++        """2.0.1：环境修复——换显卡/驱动后按实测显卡重装对应版本引擎。
++
++        检测显卡（NVIDIA 按驱动选 cuda13/cuda12，AMD -> hip，Intel -> sycl），确认后重装：
++        q4_lite（必装）、已安装的 hy4 / dsv41、已安装的主引擎。不影响模型文件。
++        """
++        if self.busy:
++            messagebox.showinfo("提示", "有任务进行中，请等它完成后再执行环境修复。")
++            return
++        env = self._effective_gpu_env(refresh=True)
++        vendor = env.get("vendor") or "未知"
++        pretty = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel"}.get(vendor, vendor)
++        variant_txt = {"cuda13": "CUDA 13", "cuda12": "CUDA 12"}.get(env.get("variant") or "", env.get("variant") or "默认")
++        backend_txt = {"cuda": "CUDA (NVIDIA)", "hip": "HIP (AMD)", "sycl": "SYCL (Intel)", "metal": "Metal"}.get(
++            env.get("backend") or "", env.get("backend") or "默认")
++        targets = ["q4_lite（Qwen4 专用，必装）"]
++        for key, fam in (("hy4", "hy4-flash"), ("dsv41", "deepseek41")):
++            if self._shape_engine_ready(fam):
++                targets.append(key + "（已安装，将按新环境重装）")
++        if self._main_engine_ready():
++            targets.append("主引擎（已安装，将按新环境重装）")
++        msg = (f"检测结果：{env.get('name') or '未知显卡'}\n"
++               f"厂商：{pretty}    驱动：{env.get('driver') or '未知'}\n"
++               f"将使用引擎：{backend_txt}" + (f" / {variant_txt}" if variant_txt else "") + "\n\n"
++               + "\n".join("· " + t for t in targets) + "\n\n"
++               "模型文件不受影响；确认后从官方 feed 下载对应版本并安装（约 0.5-1.5 GB）。\n"
++               "未安装的 hy4 / dsv41 不会被自动下载。")
++        if not messagebox.askyesno("环境修复", msg):
++            return
++        self._set_busy(True, "正在按新显卡环境重装引擎…")
++        self._restart = None
++        threading.Thread(target=self._env_repair_worker, args=(env,), daemon=True).start()
++
++    def _env_repair_worker(self, env: dict):
++        ok = True
++        try:
++            self.log_q.put("\n=== 环境修复：按实测显卡重装引擎 ===\n")
++            self.log_q.put(f"显卡：{env.get('name') or '未知'} -> backend={env.get('backend') or 'cuda'} variant={env.get('variant') or '默认'}\n")
++            for shape, fam in (("q4_lite", "qwen4-35b-a3b"), ("hy4", "hy4-flash"), ("dsv41", "deepseek41")):
++                if shape != "q4_lite" and not self._shape_engine_ready(fam):
++                    continue                       # 只重装已装过的 shape 引擎
++                self.log_q.put(f"\n--- 重装 {shape} ---\n")
++                code = self._install_shape_in_worker(shape, threading.Event())
++                if code != 0:
++                    ok = False
++                    self.log_q.put(("engine_status", f"{shape} 重装失败（退出码 {code}）"))
++            if self._main_engine_ready():
++                self.log_q.put("\n--- 重装主引擎 ---\n")
++                # _download_engine_worker 是独立 worker（失败只记日志、无返回值），成败看日志
++                self._download_engine_worker("engine", "main")
++        except Exception as e:                     # noqa: BLE001
++            ok = False
++            self.log_q.put(f"[环境修复] 出错：{e}\n")
++        finally:
++            self.log_q.put("\n=== 环境修复完成 ===\n" if ok else "\n=== 环境修复完成（有失败项，见日志）===\n")
++            self.log_q.put(("engine_status", "环境修复完成" if ok else "环境修复完成（有失败项）"))
++            self._set_busy(False, "")
++
++    def _install_shape_in_worker(self, shape: str, cancel: threading.Event) -> int:
++        """在“更新/安装选中项”线程里同步安装一个 shape 引擎（q4_lite / hy4 / dsv41），供单选和混选共用。"""
+         feed = self._fetch_feed()
+         node = feed.get("shape_engines") or {}
+         shapes = node.get("packages") if isinstance(node, dict) else node
+-        backend = self.engine_reported.get("backend") or "cuda"
+-        variant = self.engine_reported.get("variant") or ""
+-        entry = self._pick_feed_entry([e for e in (shapes or []) if e.get("shape") == "q4_lite"], backend, variant)
++        env = self._effective_gpu_env()
++        backend = env.get("backend") or "cuda"
++        variant = env.get("variant") or ""
++        self.log_q.put(f"[{shape}] 显卡环境：{env.get('name') or '未知'} -> backend={backend} variant={variant or '默认'}\n")
++        entry = self._pick_feed_entry_for_env([e for e in (shapes or []) if e.get("shape") == shape], env)
+         if not entry:
+-            self.log_q.put(("engine_status", "官方 feed 中没有匹配的 q4_lite 包"))
++            self.log_q.put(("engine_status", f"官方 feed 中没有匹配的 {shape} 包"))
+             return 1
+         url = entry.get("url") or ""
+         if url and not url.startswith(("http://", "https://")):
+             url = urllib.parse.urljoin(OFFICIAL_FEED, url)
+-        self.log_q.put(f"[q4_lite] 官方地址：{url}\n")
++        self.log_q.put(f"[{shape}] 官方地址：{url}\n")
+         work = RUN_DIR / "downloads"; work.mkdir(parents=True, exist_ok=True)
+         dest = work / Path(urllib.parse.urlparse(url).path).name
+         total = int(entry.get("size") or 0)
+         def progress(done, tot):
+             pct = (done / tot) * 0.8 if tot else 0.0
+             self.log_q.put(("progress", "engine", pct,
+-                            f"q4_lite：{human_size(done)} / {human_size(tot or total)}"))
++                            f"{shape}：{human_size(done)} / {human_size(tot or total)}"))
+         concurrent_download(url, dest, progress=progress, cancel=cancel, segments=4, retries=3,
+                             sha256=entry.get("sha256") or None)
+         if cancel.is_set():
+             raise DownloadCancelled("cancelled")
+-        self.log_q.put(f"[q4_lite] 下载完成：{dest}\n正在安装…\n")
++        self.log_q.put(f"[{shape}] 下载完成：{dest}\n正在安装…\n")
+         code = stream_cmd(
+             [str(self._python_exe()), str(self._strata_py()), "components", "install-file", str(dest),
+              "--components-dir", str(self.components_dir), "--output", "jsonl"],
+@@ -3583,6 +4299,9 @@
+         self._clean_downloads()
+         return code
+ 
++    def _install_q4_lite_in_worker(self, cancel: threading.Event) -> int:
++        return self._install_shape_in_worker("q4_lite", cancel)
++
+     def _selected_update_worker(self, was_running: bool, sel: dict):
+         cancel = threading.Event()
+         self._op_cancel = cancel
+@@ -3614,14 +4333,16 @@
+                         if code != 0:
+                             ok = False
+                             self.log_q.put(("engine_status", f"Terminal 依赖更新失败（pip 退出码 {code}）"))
+-            if sel.get("q4_lite") and not cancel.is_set():
+-                self.log_q.put("\n=== 安装/更新 q4_lite（Qwen4 专用）===\n")
+-                code = self._install_q4_lite_in_worker(cancel)
+-                if cancel.is_set():
+-                    raise DownloadCancelled("cancelled")
+-                if code != 0:
+-                    ok = False
+-                    self.log_q.put(("engine_status", f"q4_lite 安装失败（退出码 {code}）"))
++            for _skey, _sdesc in (("q4_lite", "q4_lite（Qwen4 专用）"), ("hy4", "hy4（Hy4.1-Flash 专用）"),
++                                  ("dsv41", "dsv41（DeepSeek-V4.1 专用）")):
++                if sel.get(_skey) and not cancel.is_set():
++                    self.log_q.put(f"\n=== 安装/更新 {_sdesc} ===\n")
++                    code = self._install_shape_in_worker(_skey, cancel)
++                    if cancel.is_set():
++                        raise DownloadCancelled("cancelled")
++                    if code != 0:
++                        ok = False
++                        self.log_q.put(("engine_status", f"{_skey} 安装失败（退出码 {code}）"))
+             if (sel.get("engine") or sel.get("control")) and not cancel.is_set():
+                 cmd = [str(self._python_exe()), str(self._strata_py()), "update", "--yes", "--output", "jsonl"] + self._components_arg()
+                 if not sel.get("engine"):
+@@ -3734,7 +4455,7 @@
+         last = ""
+         for i in range(attempts):
+             try:
+-                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/1.8.2"})
++                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/2.0.0"})
+                 with urllib.request.urlopen(req, timeout=12):
+                     return True, ""
+             except Exception as exc:
+@@ -3793,7 +4514,8 @@
+             shapes = shapes.get("packages") or []
+         for row in shapes:
+             shape = row.get("shape") or row.get("component") or "shape"
+-            consider(f"模型引擎 {shape}", row, key="q4_lite" if shape == "q4_lite" else "engine_shape")
++            _sk = shape if shape in SHAPE_CHECK_KEYS else "engine_shape"
++            consider(f"模型引擎 {shape}", row, key=_sk)
+         if "engine_main" in choices:
+             choices["engine"] = choices.pop("engine_main")
+         # 主引擎未安装时，即使官方把它标成 not-used（因为已有 shape 引擎），
+@@ -3814,15 +4536,18 @@
+         if isinstance(app, dict):
+             consider("桌面应用（需单独更新）", app, installable=False)
+ 
+-        # q4_lite 未安装时，官方 update --check 不会返回 shape 行；补一个可安装项，
++        # shape 引擎（q4_lite / hy4 / dsv41）未安装时，官方 update --check 不会返回 shape 行；补一个可安装项，
+         # 让更新卡和摘要都能看到它。
+-        if not self._shape_engine_ready("qwen4-35b-a3b"):
+-            choices.setdefault("q4_lite", {"available": True, "text": "未安装（可从官方仓库安装）"})
+-            if "q4_lite" not in " ".join(updates):
+-                updates.append("q4_lite：未安装（可从官方仓库安装）")
+-        elif "q4_lite" not in choices:
+-            qv = self._q4_lite_version()
+-            choices["q4_lite"] = {"available": False, "text": f"已是最新（{qv}）" if qv else "已安装"}
++        for _skey, _sshape, _sfamily, _slabel in (("q4_lite", "q4_lite", "qwen4-35b-a3b", "q4_lite"),
++                                                  ("hy4", "hy4", "hy4-flash", "hy4"),
++                                                  ("dsv41", "dsv41", "deepseek41", "dsv41")):
++            if not self._shape_engine_ready(_sfamily):
++                choices.setdefault(_skey, {"available": True, "text": "未安装（可从官方仓库安装）"})
++                if _slabel not in " ".join(updates):
++                    updates.append(f"{_slabel}：未安装（可从官方仓库安装）")
++            elif _skey not in choices:
++                _sv = self._shape_engine_version(_sshape)
++                choices[_skey] = {"available": False, "text": f"已是最新（{_sv}）" if _sv else "已安装"}
+         info = {
+             "status": "available" if updates else "current",
+             "installed": (eng.get("installed") or {}).get("version") if isinstance(eng.get("installed"), dict) else eng.get("installed"),
+@@ -4696,12 +5421,24 @@
+                         "并用官方 `strata components install-file` 安装到：\n" + comp + "\n\n继续吗？"):
+             return
+         choice = self.engine_dl_choice.get() if hasattr(self, "engine_dl_choice") else ""
+-        main_only = "主引擎" in choice
++        if "主引擎" in choice:
++            key = "main"
++        elif "hy4" in choice.lower():
++            key = "hy4"
++        elif "dsv41" in choice.lower() or "deepseek" in choice.lower():
++            key = "dsv41"
++        else:
++            key = "q4_lite"
+         self._set_busy(True, "正在读取官方引擎清单…")
+-        self._restart = ("engine_repo", comp, main_only)
+-        threading.Thread(target=self._download_engine_worker, args=(comp, main_only), daemon=True).start()
++        self._restart = ("engine_repo", comp, key)
++        threading.Thread(target=self._download_engine_worker, args=(comp, key), daemon=True).start()
+ 
+-    def _download_engine_worker(self, comp: str, main_only: bool = False):
++    def _download_engine_worker(self, comp: str, key="q4_lite"):
++        if key is True:
++            key = "main"
++        elif key is False:
++            key = "q4_lite"
++        main_only = key == "main"
+         cancel = threading.Event()
+         self._op_cancel = cancel
+         try:
+@@ -4714,22 +5451,25 @@
+ 
+             entries = packages(feed.get("engine"))
+             shapes = packages(feed.get("shape_engines"))
+-            backend = self.engine_reported.get("backend") or "cuda"
+-            variant = self.engine_reported.get("variant") or ""
++            env = self._effective_gpu_env()
++            backend = env.get("backend") or "cuda"
++            variant = env.get("variant") or ""
++            self.log_q.put(f"显卡环境：{env.get('name') or '未知'} -> backend={backend} variant={variant or '默认'}\n")
+             shape = ((self.engine_reported.get("family") or "").replace("shape:", "")) or "q4_lite"
+             picks = []
++            shape_labels = {"q4_lite": "q4_lite（Qwen4 专用）", "hy4": "hy4（Hy4.1-Flash 专用）", "dsv41": "dsv41（DeepSeek-V4.1 专用）"}
+             if main_only:
+-                main = self._pick_feed_entry(entries, backend, variant)
++                main = self._pick_feed_entry_for_env(entries, env)
+                 if main:
+                     picks.append(("主引擎", main))
+             else:
+-                shp = self._pick_feed_entry([e for e in shapes if e.get("shape") == "q4_lite"], backend, variant)
++                shp = self._pick_feed_entry_for_env([e for e in shapes if e.get("shape") == key], env)
+                 if shp:
+-                    picks.append(("q4_lite（Qwen4 专用）", shp))
++                    picks.append((shape_labels.get(key, key), shp))
+             if not picks:
+                 self.log_q.put(("engine_status",
+                                 "官方 feed 中没有匹配的%s引擎包，已停止。" %
+-                                ("主引擎" if main_only else "q4_lite")))
++                                ("主引擎" if main_only else shape_labels.get(key, key))))
+                 return
+             if not picks:
+                 self.log_q.put(("engine_status", "官方 feed 中没有与本机匹配的引擎包，已停止。"))
+@@ -4821,7 +5561,7 @@
+         last = None
+         for attempt in range(4):
+             try:
+-                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/1.8.2"})
++                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/2.0.0"})
+                 with urllib.request.urlopen(req, timeout=45) as resp:
+                     return json.loads(resp.read().decode("utf-8"))
+             except Exception as exc:
+@@ -4858,6 +5598,45 @@
+         row.sort(key=lambda e: version_key(e.get("version", "0")), reverse=True)
+         return row[0] if row else None
+ 
++    def _pick_feed_entry_for_env(self, entries: list, env: dict) -> dict | None:
++        """2.0.1：按 detect_gpu_env() 的实测环境选包——NVIDIA 按驱动选 cuda13/cuda12，
++        AMD -> hip，Intel -> sycl；与 _pick_feed_entry 不同，不强制偏向 cuda13。"""
++        backend = (env or {}).get("backend") or "cuda"
++        variant = (env or {}).get("variant") or ""
++        row = [e for e in entries if str(e.get("platform", "")).startswith("windows-x86_64")]
++        if not row:
++            return None
++        same = [e for e in row if e.get("backend") == backend]
++        if same:
++            row = same
++        if variant:
++            v = [e for e in row if e.get("variant") == variant]
++            if v:
++                row = v
++        elif backend == "cuda":
++            for pref in ("cuda13", "cuda12"):
++                v = [e for e in row if e.get("variant") == pref]
++                if v:
++                    row = v
++                    break
++        row.sort(key=lambda e: version_key(e.get("version", "0")), reverse=True)
++        return row[0] if row else None
++
++    def _effective_gpu_env(self, refresh: bool = False) -> dict:
++        """实测显卡环境优先；检测不出（vendor 为空）回落到已装引擎上报的 backend/variant。"""
++        env = None
++        if not refresh:
++            env = getattr(self, "_gpu_env_cache", None)
++        if env is None:
++            env = detect_gpu_env()
++            self._gpu_env_cache = env
++        if not env.get("vendor"):
++            rep_backend = self.engine_reported.get("backend")
++            rep_variant = self.engine_reported.get("variant")
++            if rep_backend:
++                env = dict(env, backend=rep_backend, variant=rep_variant or "")
++        return env
++
+     # ========================================================================
+     # 模型：官方 / 第三方下载与安装
+     # ========================================================================
+@@ -4876,6 +5655,9 @@
+ 
+     def _official_folder(self, model_type: str, meta: dict) -> Path:
+         root = Path(self.models_root_var.get().strip() or self.models_root)
++        if meta.get("family") in ("hy4-flash", "deepseek41"):
++            # 官方 setup 把 Hy4.1 / DeepSeek 的文件放在 <models-dir>/<family>/
++            return root / meta["family"]
+         return root / self._safe(model_type).replace(" ", "_") / self._safe(meta["model"])
+ 
+     def _scan_download_dirs(self):
+@@ -4913,6 +5695,16 @@
+         paths = profile.get("paths") or {}
+         pack = Path(str(paths.get("pack") or ""))
+         native = Path(str(paths.get("native") or ""))
++        if profile_family(profile) != "qwen4":
++            # Hy4.1 / DeepSeek：主权重（或 pack 目录）存在即视为已安装
++            try:
++                if native and native.is_file():
++                    return True
++                if pack and pack.is_dir() and any(pack.iterdir()):
++                    return True
++            except OSError:
++                pass
++            return False
+         if not pack.is_dir():
+             return False
+         if not (pack / "index.txt").is_file() or not (pack / "dense.bin").is_file():
+@@ -5014,7 +5806,7 @@
+             messagebox.showerror(
+                 "无法安装",
+                 "无法安装：请先安装引擎，或者使用第三方模型下载。\n\n"
+-                f"当前模型需要：{'q4_lite（Qwen4 专用）' if meta['family'] == 'qwen4-35b-a3b' else '主引擎（Qwen3.8/3.6）'}\n"
++                f"当前模型需要：{self._engine_label_for_family(meta['family'])}\n"
+                 "可先在「引擎下载」页安装对应引擎，或改用「下载官方模型」只下载文件。")
+             return
+         state = self._version_state(meta)
+@@ -5039,7 +5831,7 @@
+     def _quick_feed_reachable(self, timeout: float = 8) -> tuple[bool, str]:
+         try:
+             req = urllib.request.Request("https://github.com/Niko1221/Strata/releases/latest",
+-                                         method="HEAD", headers={"User-Agent": "StrataDeck/1.8.2"})
++                                         method="HEAD", headers={"User-Agent": "StrataDeck/2.0.0"})
+             with urllib.request.urlopen(req, timeout=timeout):
+                 return True, ""
+         except Exception as exc:
+@@ -5049,14 +5841,14 @@
+         shape = SHAPE_BY_FAMILY.get(family)
+         if not shape:
+             return True
+-        folder = Path(self.components_dir) / "shapes" / shape
++        base = Path(self.components_dir) / "shapes" / shape / "engine"
+         try:
+-            return folder.is_dir() and any(folder.iterdir())
++            return base.is_dir() and any(d.is_dir() for d in base.iterdir())
+         except OSError:
+             return False
+ 
+-    def _q4_lite_version(self) -> str:
+-        base = Path(self.components_dir) / "shapes" / "q4_lite" / "engine"
++    def _shape_engine_version(self, shape: str) -> str:
++        base = Path(self.components_dir) / "shapes" / shape / "engine"
+         try:
+             names = [d.name for d in base.iterdir() if d.is_dir()]
+         except OSError:
+@@ -5066,6 +5858,9 @@
+         names.sort(key=version_key, reverse=True)
+         return names[0].split("-")[0]
+ 
++    def _q4_lite_version(self) -> str:
++        return self._shape_engine_version("q4_lite")
++
+     def _control_installed(self) -> bool:
+         base = Path(self.components_dir) / "control"
+         try:
+@@ -5092,11 +5887,25 @@
+         except OSError:
+             return False
+ 
++    @staticmethod
++    def _engine_label_for_family(family: str) -> str:
++        if family == "qwen4-35b-a3b":
++            return "q4_lite（Qwen4 专用）"
++        if family == "hy4-flash":
++            return "hy4（Hy4.1-Flash 专用）"
++        if family == "deepseek41":
++            return "dsv41（DeepSeek-V4.1 专用）"
++        if family in ("qwen", "qwen36"):
++            return "主引擎（Qwen3.8/3.6）"
++        return "对应引擎"
++
+     def _engine_ready_for_family(self, family: str) -> bool:
+         if family == "qwen4-35b-a3b":
+             return self._shape_engine_ready(family)
+         if family in ("qwen", "qwen36"):
+             return self._main_engine_ready()
++        if family in SHAPE_BY_FAMILY:
++            return self._shape_engine_ready(family)
+         return True
+ 
+     def _run_official_setup(self, mode: str):
+@@ -5125,7 +5934,7 @@
+             messagebox.showerror(
+                 "无法安装",
+                 "无法安装：请先安装引擎，或者使用第三方模型下载。\n\n"
+-                f"当前模型需要：{'q4_lite（Qwen4 专用）' if meta['family'] == 'qwen4-35b-a3b' else '主引擎（Qwen3.8/3.6）'}")
++                f"当前模型需要：{self._engine_label_for_family(meta['family'])}")
+             return
+         source = dict(MODEL_SOURCES).get(self.model_source_var.get(), "huggingface")
+         direct_spec = DIRECT_SPECS.get((mt, meta["model"]))
+@@ -5139,8 +5948,11 @@
+             # setup 也要按界面选择的源走：它内部抓 MTP 草稿层（mtp_fetch）时同样受这个参数影响。
+             # 写死 huggingface 会让 MTP 去连被墙的 huggingface.co，草稿层永远装不上。
+             setup_source = "modelscope" if source == "modelscope" else "huggingface"
++            # 官方 setup 的 --models-dir 是“模型根目录”：Qwen4 会再拼 <models-dir>/qwen4-35b-a3b，
++            # 而 Hy4.1 / DeepSeek 拼 <models-dir>/hy4-flash | deepseek41（与 _official_folder 一致）。
++            models_dir_arg = str(root) if meta["family"] in ("hy4-flash", "deepseek41") else str(folder)
+             args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
+-                    "--data-dir", str(root), "--models-dir", str(folder), "--source", setup_source,
++                    "--data-dir", str(root), "--models-dir", models_dir_arg, "--source", setup_source,
+                     "--yes", "--no-start", "--output", "human"]
+         try:
+             want_mtp = str(self.param_vars.get("drafting").get() or "").strip().lower() == "mtp"
+@@ -5381,7 +6193,7 @@
+                 return
+             cfg = self._find_recent_config(
+                 since, [meta["model"].lower(), meta["model"].lower().replace("-", "_"),
+-                        meta["family"].lower().replace("-", "_")])
++                        meta["family"].lower(), meta["family"].lower().replace("-", "_")])
+             self.last_model_folder = folder
+             self.last_model_config = cfg
+             self.log_q.put(("refresh_versions",))
+@@ -5609,7 +6421,7 @@
+                 if repo.count("/") == 1:
+                     api = f"{HF_ENDPOINT}/api/models/{repo}/tree/main?recursive=true"
+                     try:
+-                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/1.8.2"})
++                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/2.0.0"})
+                         with urllib.request.urlopen(req, timeout=30) as resp:
+                             tree = json.loads(resp.read().decode("utf-8"))
+                         for item in tree:
+@@ -5988,9 +6800,11 @@
+             self._update_model_status()
+             self._rebuild_versions(reset=False)
+             self._append(f"\n[安装完成] {name}：已生成配置 {prof['name']}（{cfg_path}）\n")
++            _pack_txt = prof["paths"].get("pack", "") or "（该模型不使用 pack 目录）"
+             messagebox.showinfo("安装完成",
+                                 f"{name} 安装完成。\n已自动生成「模型与地址」配置：{prof['name']}\n"
+-                                f"模型包目录：{prof['paths'].get('pack', '')}\n"
++                                f"模型家族：{family_display(prof.get('family') or profile_family(prof))}\n"
++                                f"模型包目录：{_pack_txt}\n"
+                                 f"主权重：{prof['paths'].get('native', '')}")
+         except Exception as exc:
+             self.log_q.put(("models_status", f"{name} 配置生成失败：{exc}"))

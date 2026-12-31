@@ -1,0 +1,26 @@
+--- strata_launcher_v1.5.3.py
++++ strata_launcher_v1.5.4.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.3"
++VERSION = "1.5.4"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -2519,8 +2519,12 @@
+                 ch = choices.get(key) or {}
+             available = bool(ch.get("available"))
+             text = str(ch.get("text") or "无更新")
+-            if key == "control" and text.lower().startswith("control:"):
+-                text = text.split(":", 1)[1].strip()
++            if key == "control":
++                low = text.lower()
++                while low.startswith("control:") or low.startswith("control："):
++                    sep = ":" if "control:" in low[:8] else "："
++                    text = text.split(sep, 1)[1].strip()
++                    low = text.lower()
+             cb.configure(text=f"{label}：{text}",
+                          state=("normal" if available and not self.busy else "disabled"),
+                          text_color=self.c["text"] if available else self.c["muted"])

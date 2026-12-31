@@ -1,0 +1,16 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.6.7\源码\源码归档\strata_launcher_v1.6.7_20261211.py	2026-12-11 02:57:07.867654400 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.7\strata_launcher.py	2026-12-11 03:39:52.357052700 +0800
+@@ -1504,9 +1504,10 @@
+         self.stop_btn.pack(side="left", padx=(0, 14))
+ 
+         # 状态区固定与按钮同高，避免 ● 和“就绪”相对 42px 按钮出现基线偏移。
+-        status_box = ctk.CTkFrame(foot_in, fg_color="transparent", width=110, height=42)
+-        status_box.pack(side="left")
+-        status_box.pack_propagate(False)
++        # 状态区高度跟随底栏（fill="y"）：● 与「就绪」和 42px 按钮同基线；
++        # 宽度随文字伸缩，不设固定宽，避免「运行中 · 端口 8080」或下载进度被裁掉。
++        status_box = ctk.CTkFrame(foot_in, fg_color="transparent")
++        status_box.pack(side="left", fill="y")
+         self.status_dot = ctk.CTkLabel(status_box, text="●",
+                                        font=ctk.CTkFont(family="Microsoft YaHei UI", size=14),
+                                        text_color=c["muted"])

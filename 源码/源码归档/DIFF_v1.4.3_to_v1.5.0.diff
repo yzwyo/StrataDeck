@@ -1,0 +1,287 @@
+--- strata_launcher_v1.4.3.py
++++ strata_launcher_v1.5.0.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.4.3"
++VERSION = "1.5.0"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -88,6 +88,58 @@
+                  ("Hugging Face（官方 huggingface.co）", "huggingface"),
+                  ("国内镜像（hf-mirror.com）", "hf-mirror")]
+ 
++# 主引擎官方模型（Qwen3.8-Flash-Next / Qwen3.6-35B-A3B）。
++# 文件清单来自 Terminal 0.2.29 setup.py 的固定 revision 与 LFS 大小/SHA。
++MAIN_MODEL_TYPES = [
++    {"name": "Qwen3.8-Flash-Next", "family": "qwen", "engine": "main", "versions": [
++        ("UD-IQ4_XS", "qwen", "48 GB 内存", "官方 Qwen3.8-Flash-Next，主引擎；约 94 GB 下载", "93.7 GB"),
++        ("UD-Q4_K_XL", "qwen", "48 GB 内存", "官方 Qwen3.8-Flash-Next，主引擎；约 111 GB 下载", "111.3 GB"),
++    ]},
++    {"name": "Qwen3.6-35B-A3B", "family": "qwen36", "engine": "main", "versions": [
++        ("UD-Q4_K_XL", "qwen36", "32 GB 内存", "Qwen3.6-35B-A3B，主引擎；单文件", "22.9 GB"),
++        ("UD-Q6_K_XL", "qwen36", "44 GB 内存", "Qwen3.6-35B-A3B，主引擎；单文件", "32.6 GB"),
++        ("Q8_0", "qwen36", "52 GB 内存", "Qwen3.6-35B-A3B，主引擎；单文件", "37.8 GB"),
++    ]},
++]
++MODEL_TYPES.extend(MAIN_MODEL_TYPES)
++
++DIRECT_SPECS = {
++    ("Qwen3.8-Flash-Next", "UD-IQ4_XS"): {
++        "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
++        "rev": "38bb39ee97821de2c9009abb7e93950eec396e66",
++        "files": [
++            ("Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf", 10946624, "5ce89370720f8bf90890f439361282104c1aa1482d4013bb9a50923e758e71a4"),
++            ("Qwen3.8-Flash-Next-UD-IQ4_XS-00002-of-00003.gguf", 49835229856, "577a38a2392b40ca2193cea502e1d92f60b8cd370675d308e0ec21885d9daaa7"),
++            ("Qwen3.8-Flash-Next-UD-IQ4_XS-00003-of-00003.gguf", 43836407744, "d4634e6d84f0ebb0940be15c90d3790bf6464e3dea3a1cddc567dc0e83ad8833"),
++        ],
++    },
++    ("Qwen3.8-Flash-Next", "UD-Q4_K_XL"): {
++        "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
++        "rev": "38bb39ee97821de2c9009abb7e93950eec396e66",
++        "files": [
++            ("Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf", 10946624, "4448186216b3af4cc558bbce2c3213f01608f8f8b2e5267a9767971dd3ec8082"),
++            ("Qwen3.8-Flash-Next-UD-Q4_K_XL-00002-of-00004.gguf", 49859583136, "3f342f1c1580473f1ee94ddd5b28206e8c07a70fa1a366f59d1d6c922919a6c9"),
++            ("Qwen3.8-Flash-Next-UD-Q4_K_XL-00003-of-00004.gguf", 49376141504, "56758f40269cad5cd9b0d3d6fbae0f40f6d5be6de49e4ab392dbe83157d9cbd3"),
++            ("Qwen3.8-Flash-Next-UD-Q4_K_XL-00004-of-00004.gguf", 12087983520, "753bda48b98ba4f1636134a90a967de1b2d3908a236c026e464777342e53510a"),
++        ],
++    },
++    ("Qwen3.6-35B-A3B", "UD-Q4_K_XL"): {
++        "repo": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", "rev": "5bc3e238d916f48a861bac2f8a1990a0e9b7e98d",
++        "files": [("Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", 22853663008, "55983c5a75a1ab969824077b3bb3de4146e82a9234072b48ad4e8f92ad3fe9f1"),
++                  ("mmproj-F16.gguf", 899283584, "71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160")],
++    },
++    ("Qwen3.6-35B-A3B", "UD-Q6_K_XL"): {
++        "repo": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", "rev": "5bc3e238d916f48a861bac2f8a1990a0e9b7e98d",
++        "files": [("Qwen3.6-35B-A3B-UD-Q6_K_XL.gguf", 32611711264, "35fce994cd36104a7dc1bd8a4bdf13778145664c00fdef6773aebc9246e5019c"),
++                  ("mmproj-F16.gguf", 899283584, "71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160")],
++    },
++    ("Qwen3.6-35B-A3B", "Q8_0"): {
++        "repo": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", "rev": "5bc3e238d916f48a861bac2f8a1990a0e9b7e98d",
++        "files": [("Qwen3.6-35B-A3B-Q8_0.gguf", 37801097504, "c1283d8b80c3e38b2735ddbc9766d3b3126f44d6c484be419d4e101d09a76131"),
++                  ("mmproj-F16.gguf", 899283584, "71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160")],
++    },
++}
++
+ #: run config 文件名里的家族前缀（用于判断某个模型的某个版本是否已安装）
+ SHAPE_BY_FAMILY = {"qwen4-35b-a3b": "q4_lite", "ling-3.2-air": "ling32",
+                    "inkling-2-mini": "inkling2", "hy4-flash": "hy4"}
+@@ -95,7 +147,7 @@
+ QWEN4_GGUF_BUILDS = ("UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL")
+ 
+ FAMILY_TAGS = {
+-    "qwen": "", "unsloth": "unsloth-", "gyro": "gyro-", "nvfp4": "nvfp4-",
++    "qwen": "qwen-", "unsloth": "unsloth-", "gyro": "gyro-", "nvfp4": "nvfp4-",
+     "qwen36": "qwen36-", "qwen4-35b-a3b": "qwen4-35b-a3b-",
+     "hy4-flash": "hy4-flash-", "inkling-2-mini": "inkling-2-mini-",
+     "ling-3.2-air": "ling-3.2-air-",
+@@ -1546,7 +1598,16 @@
+         ctk.CTkButton(inst_btns, text="选择官方引擎包安装…", width=170, height=34, corner_radius=8,
+                       fg_color=c["btn_ghost"], hover_color=c["btn_ghost_hover"], text_color=c["text"],
+                       font=self.f_small, command=self._pick_engine_package).pack(side="left", padx=(0, 8))
+-        ctk.CTkButton(inst_btns, text="从官方仓库下载并安装", width=180, height=34, corner_radius=8,
++        self.engine_dl_choice = ctk.CTkComboBox(
++            inst_btns, values=["q4_lite（Qwen4 专用）", "主引擎（Qwen3.8/3.6）"],
++            width=190, height=34, corner_radius=8, font=self.f_small,
++            fg_color=c["field"], border_color=c["border"], button_color=c["accent"],
++            button_hover_color=c["accent_hover"], text_color=c["text"],
++            dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
++            dropdown_hover_color=c["btn_ghost_hover"])
++        self.engine_dl_choice.set("q4_lite（Qwen4 专用）")
++        self.engine_dl_choice.pack(side="left", padx=(0, 8))
++        ctk.CTkButton(inst_btns, text="下载并安装所选引擎", width=180, height=34, corner_radius=8,
+                       fg_color=c["accent"], hover_color=c["accent_hover"], text_color="#ffffff",
+                       font=self.f_small, command=self._download_engine_from_repo).pack(side="left")
+ 
+@@ -3386,11 +3447,13 @@
+                 "确认", "将从官方 GitHub 仓库读取签名 feed，下载与本机匹配的引擎包，\n"
+                         "并用官方 `strata components install-file` 安装到：\n" + comp + "\n\n继续吗？"):
+             return
++        choice = self.engine_dl_choice.get() if hasattr(self, "engine_dl_choice") else ""
++        main_only = "主引擎" in choice
+         self._set_busy(True, "正在读取官方引擎清单…")
+-        self._restart = ("engine_repo", comp)
+-        threading.Thread(target=self._download_engine_worker, args=(comp,), daemon=True).start()
++        self._restart = ("engine_repo", comp, main_only)
++        threading.Thread(target=self._download_engine_worker, args=(comp, main_only), daemon=True).start()
+ 
+-    def _download_engine_worker(self, comp: str):
++    def _download_engine_worker(self, comp: str, main_only: bool = False):
+         cancel = threading.Event()
+         self._op_cancel = cancel
+         try:
+@@ -3407,12 +3470,19 @@
+             variant = self.engine_reported.get("variant") or ""
+             shape = ((self.engine_reported.get("family") or "").replace("shape:", "")) or "q4_lite"
+             picks = []
+-            main = self._pick_feed_entry(entries, backend, variant)
+-            if main:
+-                picks.append(("主引擎", main))
+-            shp = self._pick_feed_entry([e for e in shapes if e.get("shape") == shape], backend, variant)
+-            if shp:
+-                picks.append((f"模型引擎（{shape}）", shp))
++            if main_only:
++                main = self._pick_feed_entry(entries, backend, variant)
++                if main:
++                    picks.append(("主引擎", main))
++            else:
++                shp = self._pick_feed_entry([e for e in shapes if e.get("shape") == "q4_lite"], backend, variant)
++                if shp:
++                    picks.append(("q4_lite（Qwen4 专用）", shp))
++            if not picks:
++                self.log_q.put(("engine_status",
++                                "官方 feed 中没有匹配的%s引擎包，已停止。" %
++                                ("主引擎" if main_only else "q4_lite")))
++                return
+             if not picks:
+                 self.log_q.put(("engine_status", "官方 feed 中没有与本机匹配的引擎包，已停止。"))
+                 return
+@@ -3665,6 +3735,13 @@
+             return
+         meta = self._current_version_meta()
+         mt = self._current_model_type()["name"]
++        if not self._engine_ready_for_family(meta["family"]):
++            messagebox.showerror(
++                "无法安装",
++                "无法安装：请先安装引擎，或者使用第三方模型下载。\n\n"
++                f"当前模型需要：{'q4_lite（Qwen4 专用）' if meta['family'] == 'qwen4-35b-a3b' else '主引擎（Qwen3.8/3.6）'}\n"
++                "可先在「引擎下载」页安装对应引擎，或改用「下载官方模型」只下载文件。")
++            return
+         state = self._version_state(meta)
+         folder = self._official_folder(mt, meta)
+         extra = ("该版本已安装，将继续执行官方安装流程（可用于修复/更新配置）。" if state == "已安装"
+@@ -3703,6 +3780,21 @@
+         except OSError:
+             return False
+ 
++    def _main_engine_ready(self) -> bool:
++        folder = Path(self.components_dir) / "engine"
++        try:
++            return folder.is_dir() and any(
++                (d / "strata.exe").is_file() for d in folder.iterdir() if d.is_dir())
++        except OSError:
++            return False
++
++    def _engine_ready_for_family(self, family: str) -> bool:
++        if family == "qwen4-35b-a3b":
++            return self._shape_engine_ready(family)
++        if family in ("qwen", "qwen36"):
++            return self._main_engine_ready()
++        return True
++
+     def _run_official_setup(self, mode: str):
+         if self.busy:
+             return
+@@ -3724,22 +3816,25 @@
+         except OSError as exc:
+             messagebox.showerror("错误", f"无法创建模型保存文件夹：{exc}")
+             return
+-        if not self._shape_engine_ready(meta["family"]):
+-            shape = SHAPE_BY_FAMILY.get(meta["family"], "")
+-            ok, why = self._quick_feed_reachable()
+-            if not ok:
+-                if not messagebox.askyesno(
+-                        "缺少专属引擎",
+-                        f"{mt} 需要专属引擎（{shape}），但本机尚未安装。\n\n"
+-                        f"官方 GitHub 引擎源连接失败：\n{why}\n\n"
+-                        f"继续安装会卡在「Step 4：引擎下载」，长时间没有进度。\n"
+-                        f"建议先解决网络，或取消后改选已安装引擎的模型。\n\n"
+-                        f"仍要尝试吗？"):
+-                    return
++        if mode == "install" and not self._engine_ready_for_family(meta["family"]):
++            messagebox.showerror(
++                "无法安装",
++                "无法安装：请先安装引擎，或者使用第三方模型下载。\n\n"
++                f"当前模型需要：{'q4_lite（Qwen4 专用）' if meta['family'] == 'qwen4-35b-a3b' else '主引擎（Qwen3.8/3.6）'}")
++            return
+         source = dict(MODEL_SOURCES).get(self.model_source_var.get(), "huggingface")
+-        args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
+-                "--data-dir", str(root), "--models-dir", str(folder), "--source", "huggingface",
+-                "--yes", "--no-start", "--output", "human"]
++        direct_spec = DIRECT_SPECS.get((mt, meta["model"]))
++        direct = source in ("official-direct", "huggingface", "hf-mirror") and (
++            direct_spec is not None or
++            (meta["family"] == "qwen4-35b-a3b" and meta["model"] in QWEN4_GGUF_BUILDS))
++        if direct and direct_spec is not None:
++            # 主引擎模型：直链先下到 folder，安装用官方 --gguf-dir 读取
++            args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
++                    "--gguf-dir", str(folder), "--data-dir", str(root), "--yes", "--no-start", "--output", "human"]
++        else:
++            args = [str(python), str(self._setup_py()), "--family", meta["family"], "--model", meta["model"],
++                    "--data-dir", str(root), "--models-dir", str(folder), "--source", "huggingface",
++                    "--yes", "--no-start", "--output", "human"]
+         env = self._cli_env()
+         if source == "hf-mirror":
+             # 官方 setup 支持 HF_ENDPOINT 镜像（#495）：下载地址改为国内镜像，文件校验仍按官方 SHA-256
+@@ -3753,19 +3848,17 @@
+         if hasattr(self, "model_pbar"):
+             self.model_pbar.stop()
+             self.model_pbar.set(0.02)
+-        direct = (source == "official-direct" and meta["family"] == "qwen4-35b-a3b"
+-                  and meta["model"] in QWEN4_GGUF_BUILDS)
+         if direct:
+-            self._restart = ("official_direct", args, mt, meta, mode, env)
++            self._restart = ("official_direct", args, mt, meta, mode, env, source)
+             threading.Thread(target=self._direct_official_worker,
+-                             args=(args, mt, meta, mode, env), daemon=True).start()
++                             args=(args, mt, meta, mode, env, source), daemon=True).start()
+         else:
+             self._restart = ("official", args, mt, meta, mode, env)
+             threading.Thread(target=self._official_model_worker,
+                              args=(args, mt, meta, mode, env), daemon=True).start()
+ 
+ 
+-    def _qwen4_direct_items(self, meta: dict, folder: Path) -> list:
++    def _qwen4_direct_items(self, meta: dict, folder: Path, source: str = "official-direct") -> list:
+         """用官方 qwen4_family 的固定 revision/路径生成直链（与官方应用相同的 ?download=true 地址）。"""
+         python = self._python_exe()
+         model = meta["model"]
+@@ -3792,16 +3885,35 @@
+         if not data:
+             raise RuntimeError((done.stderr or done.stdout or "无法生成官方直链").strip()[-300:])
+         repo, rev = data["repo"], data["rev"]
++        endpoint = "https://hf-mirror.com" if source == "hf-mirror" else HF_ENDPOINT
+         # setup.py's Qwen4 folder rule: <models-dir>/qwen4-35b-a3b
+         target = Path(folder) / "qwen4-35b-a3b"
+         target.mkdir(parents=True, exist_ok=True)
+         items = []
+         for entry in data["files"]:
+-            url = f"{HF_ENDPOINT}/{repo}/resolve/{rev}/{entry['path']}?download=true"
++            url = f"{endpoint}/{repo}/resolve/{rev}/{entry['path']}?download=true"
+             items.append((url, target / entry["name"], entry.get("sha"), int(entry.get("size") or 0)))
+         return items
+ 
+-    def _direct_official_worker(self, args: list, model_type: str, meta: dict, mode: str, env: dict):
++    def _main_direct_items(self, meta: dict, folder: Path, source: str = "official-direct") -> list:
++        spec = DIRECT_SPECS.get((meta["model_type"], meta["model"]))
++        if not spec:
++            raise RuntimeError("没有这个主引擎模型的官方直链清单")
++        endpoint = "https://hf-mirror.com" if source == "hf-mirror" else HF_ENDPOINT
++        target = Path(folder)
++        target.mkdir(parents=True, exist_ok=True)
++        items = []
++        for name, size, sha in spec["files"]:
++            url = f"{endpoint}/{spec['repo']}/resolve/{spec['rev']}/{name}?download=true"
++            items.append((url, target / name, sha, int(size)))
++        return items
++
++    def _direct_items(self, meta: dict, folder: Path, source: str = "official-direct") -> list:
++        if meta["family"] == "qwen4-35b-a3b":
++            return self._qwen4_direct_items(meta, folder, source)
++        return self._main_direct_items(meta, folder, source)
++
++    def _direct_official_worker(self, args: list, model_type: str, meta: dict, mode: str, env: dict, source: str = "official-direct"):
+         cancel = threading.Event()
+         self._op_cancel = cancel
+         since = time.time() - 5
+@@ -3810,7 +3922,7 @@
+             folder = self._official_folder(model_type, meta)
+             folder.mkdir(parents=True, exist_ok=True)
+             self.log_q.put(f"\n=== 官方直链下载 {label}（?download=true，多线程分段）===\n")
+-            items = self._qwen4_direct_items(meta, folder)
++            items = self._direct_items(meta, folder, source)
+             total = sum(it[3] for it in items) or 0
+             for url, _dest, _sha, _size in items:
+                 self.log_q.put(f"官方地址：{url}\n")

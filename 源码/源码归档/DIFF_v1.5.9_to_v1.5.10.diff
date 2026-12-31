@@ -1,0 +1,55 @@
+--- strata_launcher_v1.5.9.py
++++ strata_launcher_v1.5.10.py
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.5.9"
++VERSION = "1.5.10"
+ SIGNATURE = "yzwy"
+ 
+ DEFAULT_STRATA_DIR = Path(r"E:\Strata\terminal")
+@@ -191,6 +191,7 @@
+     ("tokenizer",      "分词器目录",                     False, False),
+     ("mmproj",         "视觉投影 mmproj",                True,  False),
+     ("mtp",            "MTP 草稿层目录（可留空自动）",   False, False),
++    ("dflash2",        "DFlash2 草稿器 .pack（可留空自动）", True, False),
+ ]
+ 
+ PATH_FLAGS = {
+@@ -1022,6 +1023,7 @@
+         cfg["memory_guard"] = False
+ 
+     drafting_mode = str(params.get("drafting", "off")).strip().lower()
++    df2_pack = (paths.get("dflash2") or "").strip()
+     mtp_dir = (paths.get("mtp") or "").strip()
+     if not mtp_dir:
+         native_p = (paths.get("native") or "").strip()
+@@ -1032,6 +1034,10 @@
+         cfg["qwen4_mtp_mode"] = "off"
+         cfg["mtp"] = False
+         cfg["drafting"] = "dflash2"
++        if df2_pack:
++            cfg["draft_model"] = df2_pack
++        else:
++            cfg.pop("draft_model", None)
+     elif drafting_mode == "off" or not mtp_rt or not (mtp_rt / "dense.bin").is_file():
+         cfg.pop("qwen4_mtp", None)
+         cfg["qwen4_mtp_mode"] = "off"
+@@ -1077,6 +1083,7 @@
+         "tokenizer": str(cfg.get("tokenizer") or ""),
+         "mmproj": str(vision.get("mmproj") or ""),
+         "mtp": str(cfg.get("qwen4_mtp") or ""),
++        "dflash2": str(cfg.get("draft_model") or ((cfg.get("dflash2") or {}).get("pack") if isinstance(cfg.get("dflash2"), dict) else "") or ""),
+     }
+     if not paths["mmproj"]:
+         own = Path(str(cfg.get("own_gguf_dir") or ""))
+@@ -2000,7 +2007,7 @@
+         label = dict((k, l) for k, l, _f, _e in PATHS)[key]
+         if is_file:
+             p = filedialog.askopenfilename(title=f"选择 {label}",
+-                                           filetypes=[("GGUF/bin", "*.gguf *.gguf_file *.bin"), ("所有文件", "*.*")])
++                                           filetypes=[("模型/草稿器", "*.gguf *.gguf_file *.bin *.pack"), ("所有文件", "*.*")])
+         else:
+             p = filedialog.askdirectory(title=f"选择 {label}")
+         if p:

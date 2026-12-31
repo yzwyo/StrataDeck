@@ -1,0 +1,11 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.6.9\源码\源码归档\strata_launcher_v1.6.8_20261211.py	2026-12-11 18:19:10.922001600 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.9\strata_launcher.py	2026-12-11 19:01:32.117717500 +0800
+@@ -39,7 +39,7 @@
+ # ============================================================================
+ # 版本号 + 签名 + 固定路径
+ # ============================================================================
+-VERSION = "1.6.8-portable"
++VERSION = "1.6.9-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 

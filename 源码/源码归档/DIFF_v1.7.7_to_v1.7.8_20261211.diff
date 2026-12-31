@@ -1,0 +1,68 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.7.8\源码\源码归档\strata_launcher_v1.7.7_20261211.py	2026-12-11 22:33:43.616346200 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.7.8\strata_launcher.py	2026-12-12 00:47:19.574375900 +0800
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "1.7.7-portable"
++VERSION = "1.7.8-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo"
+ 
+@@ -5384,17 +5384,47 @@
+         self.third_folder_var.set(str(folder))
+         self._install_third_party()
+ 
++    # setup.py 认可的 --model 取值（1.0.77 引擎）
++    THIRD_PARTY_MODELS = (
++        "Q2_0", "IQ2_XS", "IQ3_XXS", "IQ3_S", "IQ1_M", "UD-IQ4_XS", "UD-Q4_K_XL", "UD-Q5_K_XL",
++        "UD-Q6_K_XL", "Q8_0", "UD-IQ1_M", "UD-Q2_0", "UD-IQ2_XS", "UD-Q2_K_XL", "UD-IQ3_XXS",
++        "UD-Q3_K_XL", "UD-IQ4_XS-v31", "Q4_K_M", "Q5_K_M", "Q6_K", "UD-Q8_K_XL", "UD-Q4_K_M",
++        "UD-IQ2_XXS", "UD-IQ1_S", "Compact", "Balanced", "Ultra", "Q4_K_M_MTP_Q8_0",
++        "Q4_K_M_MTP_Q8_0_Prune25",
++    )
++    # 非官方命名（如 AD-IQ4_XS 无审查微调）映射到同量化规格的官方构建
++    THIRD_PARTY_ALIASES = {
++        "AD-IQ4_XS": "UD-IQ4_XS", "AD-IQ3_XXS": "UD-IQ3_XXS", "AD-IQ3_S": "UD-IQ3_XXS",
++        "AD-Q4_K_XL": "UD-Q4_K_XL", "AD-Q5_K_XL": "UD-Q5_K_XL", "AD-Q6_K_XL": "UD-Q6_K_XL",
++        "AD-Q8_K_XL": "UD-Q8_K_XL", "AD-Q4_K_M": "UD-Q4_K_M",
++        "IQ4_XS": "UD-IQ4_XS", "IQ3_XXS": "UD-IQ3_XXS", "IQ3_S": "UD-IQ3_XXS",
++        "Q4_K_XL": "UD-Q4_K_XL", "Q5_K_XL": "UD-Q5_K_XL", "Q6_K_XL": "UD-Q6_K_XL",
++        "Q8_K_XL": "UD-Q8_K_XL", "IQ2_XS": "UD-IQ2_XS", "IQ1_M": "UD-IQ1_M",
++    }
++
+     def _infer_third_party_family_model(self, name: str, folder: Path):
+-        """从文件名/文件夹推断 setup.py 需要的 family/model；Qwen4 先支持。"""
+-        text = (name + " " + folder.name + " " + str(folder)).lower()
+-        if "qwen4-35b-a3b" not in text:
++        """从文件名推断 setup.py 的 --family/--model。只返回官方认可的取值，绝不瞎猜。"""
++        if "qwen4-35b-a3b" not in (name + " " + folder.name).lower():
+             return "", ""
+-        import re
+-        m = re.search(r"(UD-[A-Za-z0-9_]+|Q[0-9]_K_[A-Za-z0-9_]+|Q[0-9]_[A-Za-z0-9_]+|GSQ-[A-Za-z0-9_]+|Compact|Balanced|Ultra)", name, re.I)
+-        if not m:
+-            m = re.search(r"(UD-[A-Za-z0-9_]+|Q[0-9]_K_[A-Za-z0-9_]+|Q[0-9]_[A-Za-z0-9_]+|GSQ-[A-Za-z0-9_]+|Compact|Balanced|Ultra)", folder.name, re.I)
+-        model = m.group(1) if m else ""
+-        return ("qwen4-35b-a3b", model)
++        stem = name
++        for sep in ("-00001-of-", "-00002-of-"):
++            if sep in stem:
++                stem = stem.split(sep)[0]
++        norm = lambda x: x.lower().replace("_", "-")
++        parts = [x for x in stem.split("-") if x]
++        cands = []
++        for i in range(len(parts)):
++            cands.append("-".join(parts[i:]))          # 由前到后逐步变短
++            cands.append(parts[i])
++        valid = {norm(m): m for m in self.THIRD_PARTY_MODELS}
++        alias = {norm(k): v for k, v in self.THIRD_PARTY_ALIASES.items()}
++        for cand in cands:
++            if norm(cand) in valid:
++                return "qwen4-35b-a3b", valid[norm(cand)]
++            hit = alias.get(norm(cand))
++            if hit:
++                return "qwen4-35b-a3b", hit
++        return "", ""
+ 
+     def _install_third_party(self, confirmed: bool = False):
+         if self.busy:

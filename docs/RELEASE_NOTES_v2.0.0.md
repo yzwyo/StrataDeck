@@ -81,3 +81,7 @@
 - 「下载并安装所选引擎」与更新流程同步改为按实测显卡选包，不再依赖已装引擎上报的 backend；检测不出时才回落。
 - 说明：**portable-full 发布包只随包了 CUDA 13 构建的 q4_lite 引擎**；AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA 显卡，以及要使用 Hy4.1-Flash / DeepSeek-V4.1 等其他模型家族时，请下载 terminal-init 包，由官方安装流程自动匹配对应版本引擎。
 
+## 十一、默认示例模板名加「（示例）」
+
+- 随包 / 内建的两套默认示例模板改名为 `UD-IQ4_XS（示例）`、`AD-IQ4_XS (Uncensored)（示例）`，新用户不会误把它当成已安装好的真实配置；已有 `profiles.json` 的用户配置不受影响。
+- v2.0.0 四个发布包已重新打包（`portable-full` 1.2 GB / `terminal-init` 494 MB / `launcher-only` 18 MB / `source` 0.86 MB），包内 `profiles.json` 与 `settings.json` 同步使用 `UD-IQ4_XS（示例）`。

@@ -1,0 +1,83 @@
+--- E:\StrataLauncher_Portable_FullStrata_v1.6.7\源码\源码归档\strata_launcher_v1.6.7r3_20261211.py	2026-12-11 12:12:48.606538900 +0800
++++ E:\StrataLauncher_Portable_FullStrata_v1.6.7\strata_launcher.py	2026-12-11 14:46:46.240699500 +0800
+@@ -397,6 +397,17 @@
+     return hits
+ 
+ 
++def mtp_ready(path) -> bool:
++    """MTP 草稿层是否可用：Q8_0 rt 布局是 dense.bin，BF16 安装出来是 tensors/ 目录。"""
++    try:
++        d = Path(path)
++    except (TypeError, ValueError):
++        return False
++    if not d.is_dir():
++        return False
++    return (d / "dense.bin").is_file() or (d / "tensors").is_dir()
++
++
+ def scan_engram_candidates(extra_roots=None) -> list[str]:
+     """扫描 engram 候选：优先调用方给的 models_root，再叠加旧目录（存在才扫）。"""
+     roots: list[Path] = []
+@@ -1194,7 +1205,7 @@
+         cfg["mtp"] = False
+         cfg["drafting"] = "dflash2"
+         cfg["draft_model"] = df2_pack
+-    elif drafting_mode == "off" or not mtp_rt or not (mtp_rt / "dense.bin").is_file():
++    elif drafting_mode == "off" or not mtp_rt or not mtp_ready(mtp_rt):
+         cfg.pop("qwen4_mtp", None)
+         cfg.pop("draft_model", None)
+         cfg["qwen4_mtp_mode"] = "off"
+@@ -1304,9 +1315,12 @@
+     if paths["ple_hires"]:
+         params["engram"] = "q8_0（高精度）"
+     if not paths["mtp"] and paths["native"]:
+-        cand = Path(paths["native"]).parent / "mtp-rt"
+-        if (cand / "dense.bin").is_file():
+-            paths["mtp"] = str(cand)
++        parent = Path(paths["native"]).parent
++        for name in ("mtp-rt", "mtp-bf16"):
++            cand = parent / name
++            if mtp_ready(cand):
++                paths["mtp"] = str(cand)
++                break
+     if not paths["dflash2"]:
+         # 安装时 setup 已把 DFlash2 .pack 放进 models\dflash2；按 family 前缀自动填上。
+         fam = str(cfg.get("base_family") or cfg.get("model_name") or "").strip()
+@@ -1328,7 +1342,7 @@
+             if packs:
+                 paths["dflash2"] = str(packs[0])
+                 break
+-    if paths["mtp"] and (Path(paths["mtp"]) / "dense.bin").is_file() and params["drafting"] == "off":
++    if paths["mtp"] and mtp_ready(paths["mtp"]) and params["drafting"] == "off":
+         params["drafting"] = "mtp"
+     params["base_model"] = str(cfg.get("base_model") or "UD-IQ4_XS")
+     params["model_name"] = str(cfg.get("model_name") or "")
+@@ -2387,7 +2401,7 @@
+ 
+         if str(profile.get("params", {}).get("drafting", "")).strip().lower() == "mtp" and cfg.get("drafting") != "mtp":
+             self._append(
+-                "[警告] 当前 profile 选择 MTP，但没有找到 mtp-rt/dense.bin。\n"
++                "[警告] 当前 profile 选择 MTP，但没有找到可用的草稿层（mtp-rt/dense.bin 或 mtp-bf16/tensors）。\n"
+                 "引擎会以 drafting=off 启动。请重新安装并启用 MTP，或把「MTP 草稿层目录」指向 mtp-rt。\n"
+             )
+         if str(profile.get("params", {}).get("drafting", "")).strip().lower() == "dflash2" and cfg.get("drafting") != "dflash2":
+@@ -2862,6 +2876,10 @@
+     def _cli_env(self) -> dict:
+         env = dict(os.environ)
+         env["PYTHONUTF8"] = "1"
++        # 便携版组件目录必须传给官方 CLI，否则 setup 会重新去 GitHub 下载引擎
++        comp = str(self.components_dir or "").strip()
++        if comp and Path(comp).is_dir() and Path(comp) != DEFAULT_COMPONENTS_DIR:
++            env["STRATA_COMPONENTS_DIR"] = comp
+         return env
+ 
+     def _strata_py(self) -> Path:
+@@ -4711,6 +4729,8 @@
+                 return
+             # 安装：文件已就位，交给官方 setup 做准备并生成 run config
+             state = {"pct": 0.85}
++            # 直链路径也要跟踪「setup 正在给该模型装专属引擎」，否则 on_line 里会 NameError
++            engine_state = {"needed": False, "waits": 0, "prompted": False}
+ 
+             def on_line(line: str):
+                 self.log_q.put(line)

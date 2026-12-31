@@ -4,12 +4,12 @@
 
 <h1 align="center">StrataDeck</h1>
 
-<p align="center">把本地大模型从命令行里救出来 · 模型下载安装 / 引擎更新 / 参数调优 / 多模型混搭</p>
+<p align="center">把本地大模型从命令行里救出来 · 多模型家族 / 多引擎并存 / 下载安装 / 参数调优</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square" alt="platform">
-  <img src="https://img.shields.io/badge/version-1.8.2-2DD4BF?style=flat-square" alt="version">
-  <img src="https://img.shields.io/badge/engine-q4__lite%200.1.84%20%C2%B7%20CUDA%2013-76B900?style=flat-square" alt="engine">
+  <img src="https://img.shields.io/badge/version-2.0.0-2DD4BF?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/engine-multi--shape%20%C2%B7%20CUDA%2013-76B900?style=flat-square" alt="engine">
   <img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square" alt="license">
   <img src="https://img.shields.io/badge/main%20model-not%20included-lightgrey?style=flat-square" alt="main model">
   <img src="https://img.shields.io/badge/DFlash2%20drafter-bundled-2DD4BF?style=flat-square" alt="DFlash2 drafter">
@@ -36,8 +36,8 @@
 
 - 官方模型**分段多线程下载 + 断点续传**，装完自动切分、生成模型包
 - 第三方 GGUF **贴个地址就能装**，自动识别分片与 mmproj
-- **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装
-- **16 项运行参数可视化**，改完即生效，不用记 flag
+- **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装；**多引擎并存**（q4_lite / hy4 / dsv41 / 主引擎各自独立安装，切换模型即切引擎）
+- **运行参数与路径按模型家族自动切换**（Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / 主引擎），只显示当前家族适用的参数，隐藏字段保留不丢
 - 多模型**混搭复用 n-gram / 视觉 / MTP**，省几十 GB 磁盘
 - **DFlash2 草稿器随包**（约 223 MB .pack）：路径页「获取 DFlash2」一键补齐，切到 dflash2 自动识别路径
 
@@ -136,9 +136,8 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 ## 下载与安装
 
-> 当前版本 **v1.8.2**：启动器程序 1.8.2-portable（DFlash2 随包 + 一键获取/自动识别 + 缺 pack 提示）；组件 q4_lite 0.1.84 / Control 0.1.84 / Terminal 0.2.34。
-> **portable-full 与 terminal-init 随包附带 DFlash2 草稿器**（RadixArk/Qwen4-35B-A3B-Dflash2，Apache-2.0，约 223 MB，含 LICENSE/NOTICE）。
-> 详见 [v1.8.2 发布说明](https://github.com/yzwyo/StrataDeck/releases/tag/v1.8.2)。
+> 当前启动器版本 **v2.0.0**（大更新）：多引擎并存（q4_lite / hy4 / dsv41 / 主引擎）、「模型与地址」与「运行参数」两页按模型家族自动切换、适配 Strata 0.2.48，并新增 Hy4.1-Flash / DeepSeek-V4.1 的引擎与模型安装入口；Qwen4 原有默认行为保持不变。详见 [v2.0.0 发布说明](docs/RELEASE_NOTES_v2.0.0.md) 与 [便携版说明](便携版说明.md) #26/#27。
+> 下表为 **v1.8.2 发布包**（q4_lite 0.1.84 / Control 0.1.84 / Terminal 0.2.34，**portable-full 与 terminal-init 随包附带 DFlash2 草稿器**，RadixArk/Qwen4-35B-A3B-Dflash2，Apache-2.0，约 223 MB 含 LICENSE/NOTICE）。解压后如需 v2.0.0，直接用本仓库的 `strata_launcher.py` 替换包内启动器程序（或用 PyInstaller 按 `StrataDeck.spec` 重建 exe），组件可在「引擎下载」页更新至 0.2.48。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
@@ -169,6 +168,10 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 - **配置双写**：`profiles.json` 为每套配置保存完整快照（`base` + `base_hash`）；
   模板被外部工具改动时自动吸收一次，平时以启动器配置为准，避免"保存后被旧模板覆盖"
 - **部件校验**：`pack / tokenizer / native / PLE / expert_profile / mtp / dflash2` 分项存在性检查，缺失直接提示
+- **家族适配（v2.0.0）**：profile 记录 `family`（qwen4 / hy4 / dsv41 / main），切换模型时「模型与地址」与「运行参数」两页自动重建为该家族适用字段；非 Qwen 模板只覆盖本家族参数，不写任何 Qwen4 专用键
+- **新建按家族生成官方模板（v2.0.0）**：「新建」先选家族（Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / 主引擎），非 Qwen4 按官方模板骨架生成配置（exe 用 `component:` 引用），未装引擎仅弹窗提示不影响生成；启动前校验必填路径（主权重 / 模型包 / 分词器目录）与文件存在性，不再静默失败
+- **多引擎并存（v2.0.0）**：q4_lite / hy4 / dsv41 / 主引擎各自安装到 `runtime/components/shapes/<shape>/engine/<版本>`，引擎页顶部列出已装模型引擎，切换模型即自动切换对应引擎
+- **user_args 同步（v2.0.0）**：启动器改动与模板 `user_args` 保持同步，避免 serve 启动时被旧显式值覆盖；companion 路径同时写回官方 config 键
 - **DFlash2 草稿器**：自动发现 `runtime/models/dflash2/*.pack`；缺失可一键调用 Terminal `drafting fetch --mode dflash2`（默认走 hf-mirror）下载/打包并回填
 - **模板自愈**：模板丢失时可由 profile 快照重建，或按当前"模型包目录"重新生成
 - **栈**：Python + CustomTkinter（CC0）+ PyInstaller；单文件程序 `strata_launcher.py`
@@ -276,17 +279,21 @@ Moving the folder loses the config | **Portable**: relative paths only; rename o
 
    ![Engine update](docs/screenshots/02-engine-update.png)
 
-   Shows the installed engine build (e.g. `0.1.81 · cuda13 · sm_120`) and compares with the latest
-   release; manages main engine, `q4_lite`, Control and Terminal separately; supports official
-   downloads, official engine packages and Strata installer zips.
+   Shows the installed engine build (e.g. `0.1.100 · cuda13 · sm_120`) and compares with the latest
+   release; manages the main engine, `q4_lite`, `hy4`, `dsv41`, Control and Terminal separately —
+   all shape engines can coexist and switch by model; supports official downloads, official engine
+   packages and Strata installer zips.
 
 4. **Visual runtime tuning**
 
    ![Runtime parameters](docs/screenshots/03-runtime-params.png)
 
-   Context size (32K–1M), prefill, KV precision, KV residency, VRAM reserve, RAM headroom,
-   expert cache, spec decode depth, MTP depth, GPU index, drafting mode (MTP/DFlash2), effort,
-   thinking, vision, engram selection, memory guard.
+   **The parameter menu and path fields follow the selected model family** (Qwen4 / Hy4.1-Flash /
+   DeepSeek-V4.1 / main engine), hiding irrelevant options while keeping hidden fields intact.
+   Qwen4 options: context size (32K–512K/1M), prefill (`auto` or custom value), KV precision,
+   KV residency, VRAM reserve, RAM headroom, expert cache, DFlash2 spec depth, MTP depth, GPU index,
+   drafting mode (MTP/DFlash2), effort, thinking, vision (off / dynamic GPU / CPU), engram selection,
+   memory guard.
 
 5. **Free model mixing (the big disk saver)**
 
@@ -310,7 +317,13 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 
 ## Downloads
 
-> Current release **v1.8.2**: launcher 1.8.2-portable (DFlash2 bundled + one-click fetch/auto-detect + missing-pack prompt); q4_lite engine 0.1.84, Control 0.1.84, Terminal 0.2.34. **portable-full and terminal-init bundle the DFlash2 drafter** (RadixArk/Qwen4-35B-A3B-Dflash2, Apache-2.0, ≈ 223 MB, with LICENSE/NOTICE).
+> Current launcher **v2.0.0**: coexisting shape engines (q4_lite / hy4 / dsv41 / main), family-aware
+> parameter and path menus, Strata 0.2.48 adaptation, plus official install entries for Hy4.1-Flash and
+> DeepSeek-V4.1. Existing Qwen4 defaults are unchanged. See the [v2.0.0 release notes](docs/RELEASE_NOTES_v2.0.0.md).
+> The assets below are the **v1.8.2 packages** (q4_lite 0.1.84, Control 0.1.84, Terminal 0.2.34;
+> **portable-full and terminal-init bundle the DFlash2 drafter**, RadixArk/Qwen4-35B-A3B-Dflash2,
+> Apache-2.0, ≈ 223 MB with LICENSE/NOTICE). To use v2.0.0 with them, replace the launcher script
+> with `strata_launcher.py` from this repository and update components in the engine tab.
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
@@ -327,6 +340,10 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 - Config mirroring: each profile keeps a full snapshot (`base` + `base_hash`); external template
   edits are absorbed once, otherwise the launcher config wins
 - Part validation: `pack / tokenizer / native / PLE / expert_profile / mtp / dflash2` are checked individually
+- Family-aware config (v2.0.0): profiles store `family`; path and parameter menus rebuild per family, non-Qwen templates keep their own CLI schema
+- New-profile by family (v2.0.0): the New button asks the family first (Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / main engine); non-Qwen4 skeletons follow the official config structure (`component:` exe references); a missing engine only warns and does not block; startup validates required paths (main weights / pack / tokenizer) and file existence
+- Coexisting shape engines (v2.0.0): `q4_lite / hy4 / dsv41 / main` install independently under `runtime/components/shapes/<shape>/engine/<version>`
+- `user_args` sync (v2.0.0): launcher edits mirror the template's explicit `user_args` and companion config keys so serve does not revert them
 - DFlash2 drafter: auto-discovers `runtime/models/dflash2/*.pack`; a missing pack can be fetched/packed via Terminal `drafting fetch --mode dflash2` from the path row button
 - Self-healing templates: a missing template can be rebuilt from the profile snapshot
 - Stack: Python + CustomTkinter (CC0) + PyInstaller; single-file program `strata_launcher.py`

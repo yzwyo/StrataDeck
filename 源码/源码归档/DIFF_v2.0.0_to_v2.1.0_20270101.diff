@@ -1,0 +1,561 @@
+--- 源码\源码归档\strata_launcher_v2.0.0_20270101.py	2027-01-01 16:06:46.159143300 +0800
++++ strata_launcher.py	2027-01-01 16:19:50.420425600 +0800
+@@ -1,5 +1,5 @@
+ # -*- coding: utf-8 -*-
+-"""StrataDeck 模型启动管理器 v2.0.0-portable（签名 yzwyo）
++"""StrataDeck 模型启动管理器 v2.1.0-portable（签名 yzwyo）
+ 
+ 功能：
+   * 选择模型（profile）、指定路径、调整运行参数、一键启动/停止 Strata 服务；
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "2.0.0-portable"
++VERSION = "2.1.0-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo/StrataDeck"
+ 
+@@ -309,6 +309,25 @@
+ #: 引擎页里按 shape 安装/卸载的复选键 → 模型 family（q4_lite 为 Qwen4 专用；hy4/dsv41 为 0.2.48 新增）
+ SHAPE_CHECK_KEYS = {"q4_lite": "qwen4-35b-a3b", "hy4": "hy4-flash", "dsv41": "deepseek41"}
+ 
++# 2.1.0：自选模型安装按类别分流到对应引擎家族的官方安装流程
++THIRD_PARTY_CATEGORIES = [
++    ("qwen4", "Qwen4-35B-A3B（q4_lite 引擎）"),
++    ("hy4", "Hy4.1-Flash（hy4 引擎）"),
++    ("dsv41", "DeepSeek-V4.1-Flash-1214（dsv41 引擎）"),
++    ("main", "Qwen3.8-Flash-Next / Qwen3.6-35B-A3B（主引擎）"),
++]
++# Hy4.1-Flash 官方构建（strata_control/hy4_gguf.py / setup.py --model）
++HY4_TWO_SHARD_BUILDS = ("IQ2_CH", "IQ2_AH", "Q4_K_M", "IQ2_M", "IQ3_XXS", "IQ3_S", "IQ4_XS")
++HY4_SINGLE_BUILDS = ("GSQ-RCO-IQ2_XXS", "GSQ-RCO-IQ2_S", "GSQ-RCO-Q2_K_XL", "GSQ-RCO-Q3_K_S",
++                     "GSQ-RCO-2.25", "GSQ-RCO-2.75", "GSQ-RCO-3.0", "GSQ-RCO-3.5")
++# DeepSeek-V4.1-Flash-1214 官方构建（dsv41_family.BUILDS）
++DSV41_BUILDS = ("GSQ-RCO-IQ1_S", "GSQ-RCO-IQ1_M", "GSQ-RCO-IQ2_XXS")
++# 主引擎 Qwen3.8-Flash-Next / Qwen3.6-35B-A3B 官方支持的自选 GGUF 构建（setup.py SUPPORTED_GGUFS / MODELS）
++QWEN38_UD_BUILDS = ("UD-IQ1_M", "UD-Q2_0", "UD-IQ2_XS", "UD-Q2_K_XL", "UD-IQ3_XXS", "UD-Q3_K_XL",
++                    "UD-IQ4_XS", "UD-IQ4_XS-v31", "UD-Q4_K_XL", "UD-Q5_K_XL", "UD-Q6_K_XL", "Q8_0")
++QWEN38_GSQ_BUILDS = ("Q2_0", "IQ2_XS", "IQ3_XXS", "IQ3_S")
++QWEN36_BUILDS = ("UD-Q4_K_XL", "UD-Q6_K_XL", "Q8_0")
++
+ #: 0.2.48 官方 qwen4_family.GGUF 构建全集（新增 K 系/Unsloth 小档/去审/Swift），直链路径据此路由
+ QWEN4_GGUF_BUILDS = (
+     "UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL",
+@@ -1053,7 +1072,7 @@
+ 
+ 
+ #: ModelScope 只对浏览器 UA 正常响应（非浏览器 UA 会一直挂起），其余源沿用启动器标识
+-UA_DEFAULT = "StrataDeck/2.0.0"
++UA_DEFAULT = "StrataDeck/2.1.0"
+ UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+ 
+@@ -2230,6 +2249,7 @@
+         self.strata_root_var = tk.StringVar(value=str(_root_path))
+         self.third_name_var = tk.StringVar()
+         self.third_folder_var = tk.StringVar()
++        self.third_family_var = tk.StringVar(value=THIRD_PARTY_CATEGORIES[0][1])
+         self._third_party_shard1: Path | None = None
+         self._third_party_shard_note = ""
+ 
+@@ -3007,7 +3027,7 @@
+         ctk.CTkLabel(wrap, text="每行一个下载地址；支持 .gguf 直链，也支持 Hugging Face 仓库页（会自动展开仓库内的 GGUF 文件）。",
+                      font=self.f_small, text_color=c["muted"], anchor="w", wraplength=860).pack(anchor="w", padx=(112, 0), pady=(2, 0))
+ 
+-        self.third_status_text = "第三方模型：填写名称、网址与文件夹后可下载或安装"
++        self.third_status_text = "第三方模型：选择模型类别后点「安装自选模型」（分片一起步；缺引擎会提示先安装对应引擎）"
+         self.third_status_lb = ctk.CTkLabel(wrap, text=self.third_status_text, font=self.f_small,
+                                             text_color=c["muted"], anchor="w", justify="left", wraplength=860)
+         self.third_status_lb.pack(anchor="w", padx=(112, 0), pady=(4, 4))
+@@ -3037,12 +3057,31 @@
+ 
+         third_inst_row = ctk.CTkFrame(wrap, fg_color="transparent")
+         third_inst_row.pack(fill="x", pady=(2, 4))
+-        ctk.CTkLabel(third_inst_row, text="", width=100).pack(side="left")
++        ctk.CTkLabel(third_inst_row, text="模型类别", width=100, anchor="w",
++                     font=self.f_small, text_color=c["muted"]).pack(side="left")
++        cur_cat = self.third_family_var.get() if hasattr(self, "third_family_var") else THIRD_PARTY_CATEGORIES[0][1]
++        labels = [c[1] for c in THIRD_PARTY_CATEGORIES]
++        if cur_cat not in labels:
++            cur_cat = labels[0]
++        self.third_family_var.set(cur_cat)
++        self.third_family_cb = ctk.CTkOptionMenu(
++            third_inst_row, variable=self.third_family_var, values=labels, width=310, height=34,
++            corner_radius=8, font=self.f_small, fg_color=c["field"], button_color=c["accent"],
++            button_hover_color=c["accent_hover"], text_color=c["text"],
++            dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
++            dropdown_hover_color=c["btn_ghost_hover"])
++        self.third_family_cb.pack(side="left", padx=(0, 10))
+         self.third_install_btn = ctk.CTkButton(third_inst_row, text="安装自选模型", width=150, height=34,
+                                                corner_radius=8, fg_color=c["green"],
+                                                hover_color=c["green_hover"], text_color="#ffffff",
+                                                font=self.f_small, command=self._open_model_picker)
+         self.third_install_btn.pack(side="left")
++        ctk.CTkLabel(wrap,
++                     text="先选模型类别，再点「安装自选模型」：会先检查对应引擎是否已安装，再调用该引擎家族的官方安装流程"
++                          "（Qwen4 分片一 + 共享分片二 PLE 偏好；Hy4.1 分片一/单文件 + 共享 Engram；"
++                          "DeepSeek 五分片 + Engram/DSpark/视觉；主引擎 Qwen3.8/3.6 分片或单文件）。",
++                     font=self.f_small, text_color=c["muted"], anchor="w", justify="left",
++                     wraplength=860).pack(anchor="w", padx=(112, 0), pady=(0, 4))
+ 
+     def _on_tab_changed(self):
+         try:
+@@ -3081,6 +3120,7 @@
+         source_ui = self.model_source_var.get()
+         third_name_ui = self.third_name_var.get()
+         third_folder_ui = self.third_folder_var.get()
++        third_family_ui = self.third_family_var.get() if hasattr(self, "third_family_var") else THIRD_PARTY_CATEGORIES[0][1]
+         third_status_ui = getattr(self, "third_status_text", "")
+ 
+         for child in self.root.winfo_children():
+@@ -3096,6 +3136,8 @@
+         self.model_source_var.set(source_ui)
+         self.third_name_var.set(third_name_ui)
+         self.third_folder_var.set(third_folder_ui)
++        if third_family_ui:
++            self.third_family_var.set(third_family_ui)
+         if third_status_ui:
+             self.third_status_text = third_status_ui
+         if log_text.strip():
+@@ -4633,7 +4675,7 @@
+         last = ""
+         for i in range(attempts):
+             try:
+-                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/2.0.0"})
++                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/2.1.0"})
+                 with urllib.request.urlopen(req, timeout=12):
+                     return True, ""
+             except Exception as exc:
+@@ -5739,7 +5781,7 @@
+         last = None
+         for attempt in range(4):
+             try:
+-                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/2.0.0"})
++                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/2.1.0"})
+                 with urllib.request.urlopen(req, timeout=45) as resp:
+                     return json.loads(resp.read().decode("utf-8"))
+             except Exception as exc:
+@@ -6032,7 +6074,7 @@
+     def _quick_feed_reachable(self, timeout: float = 8) -> tuple[bool, str]:
+         try:
+             req = urllib.request.Request("https://github.com/Niko1221/Strata/releases/latest",
+-                                         method="HEAD", headers={"User-Agent": "StrataDeck/2.0.0"})
++                                         method="HEAD", headers={"User-Agent": "StrataDeck/2.1.0"})
+             with urllib.request.urlopen(req, timeout=timeout):
+                 return True, ""
+         except Exception as exc:
+@@ -6622,7 +6664,7 @@
+                 if repo.count("/") == 1:
+                     api = f"{HF_ENDPOINT}/api/models/{repo}/tree/main?recursive=true"
+                     try:
+-                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/2.0.0"})
++                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/2.1.0"})
+                         with urllib.request.urlopen(req, timeout=30) as resp:
+                             tree = json.loads(resp.read().decode("utf-8"))
+                         for item in tree:
+@@ -6675,33 +6717,108 @@
+                 out.append((name, folder))
+         return out
+ 
++    def _third_party_category(self) -> str:
++        label = self.third_family_var.get() if hasattr(self, "third_family_var") else ""
++        for key, disp in THIRD_PARTY_CATEGORIES:
++            if disp == label:
++                return key
++        return "qwen4"
++
++    def _third_party_engine_status(self, category: str):
++        """返回 (就绪?, 引擎名称, 安装指引)"""
++        if category == "qwen4":
++            return (self._shape_engine_ready("qwen4-35b-a3b"), "q4_lite（Qwen4 专用）",
++                    "「引擎下载」页 → 选择 q4_lite（Qwen4 专用）→ 下载并安装/更新")
++        if category == "hy4":
++            return (self._shape_engine_ready("hy4-flash"), "hy4（Hy4.1-Flash 专用）",
++                    "「引擎下载」页 → 选择 hy4（Hy4.1-Flash 专用）→ 下载并安装/更新")
++        if category == "dsv41":
++            return (self._shape_engine_ready("deepseek41"), "dsv41（DeepSeek-V4.1 专用）",
++                    "「引擎下载」页 → 选择 dsv41（DeepSeek-V4.1 专用）→ 下载并安装/更新")
++        return (self._main_engine_ready(), "主引擎（Qwen3.8 / Qwen3.6）",
++                "「引擎下载」页 → 选择主引擎（Qwen3.8/3.6）→ 下载并安装/更新")
++
+     def _open_model_picker(self):
+-        """2.0.1：安装自选模型统一从「分片一主权重文件」开始。
+-        - 先提示用户选择分片一（-00001-of-0000N.gguf），并校验所选文件确实是 shard1；
+-        - 模型名取分片一去掉 -00001-of-0000N 后缀的主干；
+-        - 分片二在同目录按 -00002-of-0000N 自动查找（见 _third_party_gguf_set）。"""
++        """2.1.0：按「模型类别」下拉框分流——选中哪个模型类别，就调用该引擎家族的官方安装方法；
++        安装前先检查对应引擎是否已安装，缺失时明确提示去「引擎下载」页安装。"""
+         if self.busy:
+             return
+-        messagebox.showinfo(
+-            "安装自选模型",
+-            "请选择分片一主权重文件（shard1）安装。\n\n"
+-            "• 文件名形如：xxx-00001-of-0000N.gguf（例如 Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf）\n"
+-            "• 分片二（Engram 表）会在同一文件夹按 -00002-of-0000N 自动查找；\n"
+-            "  同目录有多个分片二时，按该模型的 PLE 表偏好选择。\n\n"
+-            "请不要选分片二文件（-00002-of-…）。")
++        category = self._third_party_category()
++        ready, engine_label, guide = self._third_party_engine_status(category)
++        if not ready:
++            cat_label = dict(THIRD_PARTY_CATEGORIES).get(category, category)
++            messagebox.showerror(
++                "缺少对应引擎",
++                f"安装「{cat_label}」的自选模型需要 {engine_label}，当前还没有安装。\n\n"
++                f"请先安装对应引擎：\n{guide}。\n\n"
++                "安装完成后回来再点「安装自选模型」。")
++            return
++        if category == "qwen4":
++            self._open_qwen4_picker()
++        elif category == "hy4":
++            self._open_hy4_picker()
++        elif category == "dsv41":
++            self._open_dsv41_picker()
++        else:
++            self._open_main_picker()
++
++    def _pick_gguf_file(self, title: str) -> Path | None:
+         base_text = (self.third_folder_var.get() or "").strip()
+         base = Path(base_text) if base_text else Path(self.models_root_var.get().strip() or self.models_root)
++        if base.is_file():
++            base = base.parent
+         path_text = filedialog.askopenfilename(
+-            title="请选择分片一主权重文件（shard1：*-00001-of-*.gguf）",
+-            initialdir=str(base) if base.exists() else str(self.models_root),
+-            filetypes=[("GGUF 分片一 (*-00001-of-*.gguf)", "*.gguf"), ("所有文件", "*.*")])
++            title=title, initialdir=str(base) if base.exists() else str(self.models_root),
++            filetypes=[("GGUF 模型文件 (*.gguf)", "*.gguf"), ("所有文件", "*.*")])
+         if not path_text:
+-            return
++            return None
+         path = Path(path_text)
+         if path.suffix.lower() != ".gguf":
+-            messagebox.showerror(
+-                "请选择分片一主权重文件",
+-                f"安装自选模型只支持 GGUF 分片一主权重文件（.gguf）。\n\n所选文件：\n{path}")
++            messagebox.showerror("格式不支持", f"请选择 .gguf 模型文件。\n\n所选文件：\n{path}")
++            return None
++        try:
++            if path.stat().st_size <= 0:
++                messagebox.showerror("文件无效", f"所选模型文件是空文件，无法安装：\n{path}")
++                return None
++        except OSError as exc:
++            messagebox.showerror("无法读取", f"无法读取所选文件：\n{exc}")
++            return None
++        return path
++
++    def _confirm_third_party(self, lines: list) -> bool:
++        return messagebox.askyesno(
++            "确认安装第三方模型",
++            "确认安装以下第三方模型？\n\n" + "\n".join(lines) +
++            "\n\n将调用 Strata 引擎的官方安装流程（setup.py）准备模型并生成配置。")
++
++    def _launch_third_party_install(self, args: list, name: str, category_label: str):
++        """通用第三方安装启动：交给 _third_party_install_worker（日志/进度/完成后反解 profile）。"""
++        self._third_party_shard1 = None
++        self._start_cleanup_tracking([], [Path(self.models_root_var.get().strip() or self.models_root) / "packs",
++                                          self.strata_dir])
++        warn_line = self._third_party_foreign_data_dir()
++        if warn_line:
++            self._append(warn_line + "\n")
++        self._append(f"[第三方安装] 类别：{category_label}；模型：{name}\n")
++        self._set_busy(True, f"正在调用引擎安装 {name}…")
++        self.third_status_text = f"{name}：引擎安装处理中…"
++        self._update_model_status()
++        if hasattr(self, "third_pbar"):
++            self.third_pbar.stop()
++            self.third_pbar.set(0.05)
++        threading.Thread(target=self._third_party_install_worker, args=(args, name), daemon=True).start()
++
++    # ---- Qwen4-35B-A3B（q4_lite）：分片一起步 + 同目录分片二（共享 Engram 表按 PLE 偏好） ----
++    def _open_qwen4_picker(self):
++        messagebox.showinfo(
++            "安装自选模型 · Qwen4-35B-A3B",
++            "请选择 Qwen4-35B-A3B 分片一主权重文件（shard1）安装。\n\n"
++            "• 文件名形如：Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf\n"
++            "• 分片二（Engram 表）会在同目录按 -00002-of-00002 自动查找；\n"
++            "  同目录有多个分片二时，按该模型的 PLE 表偏好选择。\n\n"
++            "请不要选分片二文件（-00002-of-…）。")
++        path = self._pick_gguf_file("请选择 Qwen4 分片一主权重文件（*-00001-of-*.gguf）")
++        if path is None:
+             return
+         m = self.THIRD_PARTY_SHARD_RE.match(path.name)
+         if not m or int(m.group(2)) != 1:
+@@ -6709,24 +6826,267 @@
+                       if m else "文件名不符合分片格式。")
+             messagebox.showerror(
+                 "请选择分片一",
+-                f"{detail}\n\n请选择分片一主权重文件安装：文件名形如 xxx-00001-of-0000N.gguf。\n\n"
++                f"{detail}\n\n请选择 Qwen4 分片一主权重文件安装：文件名形如 xxx-00001-of-0000N.gguf。\n\n"
+                 f"所选文件：\n{path}")
+             return
+-        try:
+-            size = path.stat().st_size
+-        except OSError as exc:
+-            messagebox.showerror("无法读取", f"无法读取所选文件：\n{exc}")
+-            return
+-        if size <= 0:
+-            messagebox.showerror("文件无效", f"所选模型文件是空文件，无法安装：\n{path}")
+-            return
+         folder = path.parent
+-        name = m.group(1)                                   # 去掉 -00001-of-0000N，模型名干净
++        name = m.group(1)
+         self._third_party_shard1 = path
+         self.third_name_var.set(name)
+         self.third_folder_var.set(str(folder))
+         self._install_third_party()
+ 
++    # ---- Hy4.1-Flash（hy4）：两分片构建（分片一 + 同构建名分片二）或 GSQ-RCO 单文件 + 共享 Engram ----
++    def _open_hy4_picker(self):
++        messagebox.showinfo(
++            "安装自选模型 · Hy4.1-Flash",
++            "请选择 Hy4.1-Flash 主权重文件：\n\n"
++            "• 两分片构建（IQ2_CH / IQ2_AH / Q4_K_M / IQ2_M / IQ3_XXS / IQ3_S / IQ4_XS）：\n"
++            "  选分片一 Hy4.1-flash-<构建>-00001-of-00002.gguf；同目录须有官方名分片二\n"
++            "  Hy4.1-flash-<构建>-00002-of-00002.gguf（各量化分片二字节相同，改名为该名称即可）。\n"
++            "• GSQ-RCO 单文件构建（GSQ-RCO-IQ2_XXS / IQ2_S / Q2_K_XL / Q3_K_S / 2.25 / 2.75 / 3.0 / 3.5）：\n"
++            "  选 Hy4.1-flash-GSQ-RCO-<构建>.gguf；同目录须有共享 Engram 表\n"
++            "  Hy4.1-flash-Engram-BF16.gguf 或 Hy4.1-flash-Engram-IQ4_NL.gguf（或 ngram.gguf）。\n\n"
++            "视觉投影 mmproj-Hy4.1-flash-*.gguf、DFly2.1 草稿器为可选伴随文件（同目录自动识别）。")
++        path = self._pick_gguf_file("请选择 Hy4.1-Flash 主权重文件（分片一或 GSQ-RCO 单文件）")
++        if path is None:
++            return
++        folder = path.parent
++        name = path.name
++        builds2 = {b.lower(): b for b in HY4_TWO_SHARD_BUILDS}
++        builds1 = {b.lower(): b for b in HY4_SINGLE_BUILDS}
++        m2 = re.match(r"^Hy4\.1-flash-(.+)-00001-of-00002\.gguf$", name, re.I)
++        m1 = re.match(r"^Hy4\.1-flash-(GSQ-RCO-.+)\.gguf$", name, re.I)
++        model = ""
++        style = ""
++        files_lines = []
++        if m2:
++            raw = m2.group(1)
++            model = builds2.get(raw.lower(), "")
++            if not model:
++                messagebox.showerror("无法识别模型",
++                                     f"Hy4.1-Flash 两分片构建不支持：{raw}\n\n支持：{'、'.join(HY4_TWO_SHARD_BUILDS)}")
++                return
++            style = "two"
++            exp2 = f"Hy4.1-flash-{model}-00002-of-00002.gguf"
++            if not (folder / exp2).is_file():
++                have2 = sorted(p.name for p in folder.glob("*.gguf")
++                               if p.name.lower().startswith("hy4.1-flash-")
++                               and re.search(r"-00002-of-00002\.gguf$", p.name, re.I))
++                hint = ("\n同目录现有分片二：\n  " + "\n  ".join(have2)) if have2 else ""
++                messagebox.showerror(
++                    "缺少分片二",
++                    f"缺少官方名分片二：{exp2}\n目录：{folder}{hint}\n\n"
++                    f"Hy4.1-Flash 同一系列各量化的分片二字节相同：请把共享分片二改名为\n{exp2}\n后再点安装"
++                    "（官方 setup 在自选目录按该文件名查找）。")
++                return
++            files_lines = [f"分片一：Hy4.1-flash-{model}-00001-of-00002.gguf", f"分片二：{exp2}"]
++        elif m1:
++            raw = m1.group(1)
++            model = builds1.get(raw.lower(), "")
++            if not model:
++                messagebox.showerror("无法识别模型",
++                                     f"Hy4.1-Flash GSQ-RCO 单文件构建不支持：{raw}\n\n支持：{'、'.join(HY4_SINGLE_BUILDS)}")
++                return
++            style = "single"
++            trunk = f"Hy4.1-flash-{model}.gguf"
++            if not (folder / trunk).is_file():
++                messagebox.showerror("缺少主权重",
++                                     f"缺少官方名主权重文件：{trunk}\n目录：{folder}\n\n请保持官方文件名后再点安装。")
++                return
++            eng = next((n for n in ("Hy4.1-flash-Engram-BF16.gguf", "Hy4.1-flash-Engram-IQ4_NL.gguf", "ngram.gguf")
++                        if (folder / n).is_file()), "")
++            if not eng:
++                messagebox.showerror(
++                    "缺少共享 Engram 表",
++                    "GSQ-RCO 单文件构建还需要同目录的共享 Engram 表：\n"
++                    "  Hy4.1-flash-Engram-BF16.gguf 或 Hy4.1-flash-Engram-IQ4_NL.gguf（或 ngram.gguf）\n\n"
++                    f"目录：{folder}")
++                return
++            files_lines = [f"主权重：{trunk}", f"共享 Engram 表：{eng}"]
++        else:
++            messagebox.showerror(
++                "请选择 Hy4.1-Flash 主权重",
++                "文件名不符合 Hy4.1-Flash 官方命名：\n"
++                "• 两分片：Hy4.1-flash-<构建>-00001-of-00002.gguf\n"
++                "• 单文件：Hy4.1-flash-GSQ-RCO-<构建>.gguf\n\n"
++                f"所选文件：{path}")
++            return
++        comp = []
++        if any(p.name.lower().startswith(("hy4.1-flash-dfly", "dfly-")) for p in folder.glob("*.gguf")):
++            comp.append("DFly2.1 草稿器")
++        if any(p.name.lower().startswith("mmproj") for p in folder.glob("*.gguf")):
++            comp.append("视觉 mmproj")
++        label = f"Hy4.1-flash-{model}"
++        lines = ["模型类别：Hy4.1-Flash（hy4 引擎）", f"模型构建：{model}", f"模型名称：{label}",
++                 f"文件夹：{folder}"] + files_lines + [
++                 "可选伴随：" + ("、".join(comp) if comp else "未发现（草稿器/视觉将由引擎按默认关闭或忽略）")]
++        if not self._confirm_third_party(lines):
++            return
++        args = [str(self._python_exe()), str(self._setup_py()),
++                "--family", "hy4-flash", "--model", model,
++                "--gguf-dir", str(folder), "--custom-label", label,
++                "--models-dir", str(folder.parent),
++                "--data-dir", str(self.models_root), "--set-default-data-dir",
++                "--yes", "--no-start", "--output", "human"]
++        self._launch_third_party_install(args, label, "Hy4.1-Flash（hy4 引擎）")
++
++    # ---- DeepSeek-V4.1-Flash-1214（dsv41）：5 分片官方原名 + 伴随（Engram/DSpark/视觉） ----
++    def _open_dsv41_picker(self):
++        messagebox.showinfo(
++            "安装自选模型 · DeepSeek-V4.1-Flash-1214",
++            "请选择 DeepSeek-V4.1-Flash-1214 分片一主权重文件：\n\n"
++            "• 文件名形如：DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ1_S-00001-of-00005.gguf\n"
++            "  支持的构建：GSQ-RCO-IQ1_S / GSQ-RCO-IQ1_M / GSQ-RCO-IQ2_XXS\n"
++            "• 同目录必须齐 5 个同主干分片（-00001-of-00005 … -00005-of-00005，官方原名）。\n\n"
++            "可选伴随（同目录自动识别）：Engram 表（Engram-IQ4_NL / Q8_0 GGUF 或官方 safetensors）、\n"
++            "DSpark-3 草稿器（dspark-*.gguf）、视觉 mmproj（mmproj-*.gguf）。")
++        path = self._pick_gguf_file("请选择 DeepSeek-V4.1 分片一主权重文件（*-00001-of-00005.gguf）")
++        if path is None:
++            return
++        m = re.match(r"^DeepSeek-V4\.1-Flash-1214-GSQ-RCO-(IQ1_S|IQ1_M|IQ2_XXS)-(\d{5})-of-00005\.gguf$",
++                     path.name, re.I)
++        if not m:
++            messagebox.showerror(
++                "请选择 DeepSeek-V4.1 分片一",
++                "文件名不符合 DeepSeek-V4.1-Flash-1214 官方命名：\n"
++                "DeepSeek-V4.1-Flash-1214-GSQ-RCO-<IQ1_S|IQ1_M|IQ2_XXS>-00001-of-00005.gguf\n\n"
++                f"所选文件：{path}")
++            return
++        idx = int(m.group(2))
++        if idx != 1:
++            messagebox.showerror("请选择分片一",
++                                 f"你选的是第 {idx:05d} 片；请选择分片一（-00001-of-00005）。\n\n所选文件：{path}")
++            return
++        build = {"iq1_s": "GSQ-RCO-IQ1_S", "iq1_m": "GSQ-RCO-IQ1_M", "iq2_xxs": "GSQ-RCO-IQ2_XXS"}[m.group(1).lower()]
++        folder = path.parent
++        missing = [f"DeepSeek-V4.1-Flash-1214-{build}-{i:05d}-of-00005.gguf"
++                   for i in range(1, 6)
++                   if not (folder / f"DeepSeek-V4.1-Flash-1214-{build}-{i:05d}-of-00005.gguf").is_file()]
++        if missing:
++            messagebox.showerror(
++                "主分片不完整",
++                f"缺少 {len(missing)} 个主分片：\n  " + "\n  ".join(missing) +
++                f"\n\n目录：{folder}\nDeepSeek-V4.1 自选安装需要 5 个官方原名分片齐全后再开始。")
++            return
++        ggufs = [p.name for p in folder.glob("*.gguf")]
++        engram = next((n for n in ggufs if "engram" in n.lower() and n.lower().endswith(".gguf")), "")
++        if not engram:
++            st = [p.name for p in folder.glob("*.safetensors")]
++            if any("00047" in n or "00048" in n for n in st):
++                engram = "官方 MXFP8 safetensors"
++        dspark = next((n for n in ggufs if n.lower().startswith("dspark")), "")
++        mmproj = next((n for n in ggufs if n.lower().startswith("mmproj")), "")
++        label = f"DeepSeek-V4.1-Flash-1214-{build}"
++        lines = ["模型类别：DeepSeek-V4.1-Flash-1214（dsv41 引擎）",
++                 f"模型构建：{build}", f"模型名称：{label}", f"文件夹：{folder}",
++                 "主分片：00001–00005-of-00005（5 片齐全）",
++                 "Engram 表：" + (engram if engram else "未发现（引擎可能无法加载；建议把 Engram 表放同目录）"),
++                 "DSpark-3 草稿器：" + (dspark if dspark else "未发现（草稿器关闭）"),
++                 "视觉 mmproj：" + (mmproj if mmproj else "未发现（图片关闭）")]
++        if not self._confirm_third_party(lines):
++            return
++        args = [str(self._python_exe()), str(self._setup_py()),
++                "--family", "deepseek41", "--model", build,
++                "--gguf-dir", str(folder),
++                "--models-dir", str(folder.parent),
++                "--data-dir", str(self.models_root), "--set-default-data-dir",
++                "--yes", "--no-start", "--output", "human"]
++        self._launch_third_party_install(args, label, "DeepSeek-V4.1-Flash-1214（dsv41 引擎）")
++
++    # ---- 主引擎（Qwen3.8-Flash-Next 分片 / Qwen3.6-35B-A3B 单文件） ----
++    def _open_main_picker(self):
++        messagebox.showinfo(
++            "安装自选模型 · 主引擎（Qwen3.8-Flash-Next / Qwen3.6-35B-A3B）",
++            "请选择主引擎主权重文件：\n\n"
++            "• Qwen3.8-Flash-Next（Unsloth 分片，UD 构建 / GSQ-RCO）：\n"
++            "  选分片一 Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf（或 UD-Q4_K_XL 等）；\n"
++            "  同目录须齐同一主干的全部 -0000i-of-0000N 分片。\n"
++            "• Qwen3.6-35B-A3B（单文件）：\n"
++            "  Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf / -UD-Q6_K_XL.gguf / -Q8_0.gguf。\n\n"
++            "可选伴随：mmproj-Qwen3.8-Flash-Next-BF16.gguf（Qwen3.8）/ mmproj-F16.gguf（Qwen3.6），同目录自动识别。")
++        path = self._pick_gguf_file("请选择主引擎主权重文件（Qwen3.8 分片一 / Qwen3.6 单文件）")
++        if path is None:
++            return
++        folder = path.parent
++        name = path.name
++        fam = model = label = gguf_arg = ""
++        lines_files = []
++        mm_name = ""
++        # Qwen3.6 单文件
++        m36 = re.match(r"^Qwen3\.6-35B-A3B-(UD-Q4_K_XL|UD-Q6_K_XL|Q8_0)\.gguf$", name, re.I)
++        if m36:
++            canon = {b.lower(): b for b in QWEN36_BUILDS}
++            model = canon[m36.group(1).lower()]
++            fam = "qwen36"
++            label = f"Qwen3.6-35B-A3B-{model}"
++            gguf_arg = str(path)
++            lines_files = [f"单文件：{name}"]
++            mm_name = "mmproj-F16.gguf"
++        else:
++            # Qwen3.8 分片一
++            m38 = re.match(r"^Qwen3\.8-Flash-Next-(UD-[A-Za-z0-9_-]+|Q8_0)-(\d{5})-of-(\d{5})\.gguf$", name, re.I)
++            mgsq = None if m38 else re.match(
++                r"^Qwen3\.8-Flash-Next-(GSQ-RCO-(Q2_0|IQ2_XS|IQ3_XXS|IQ3_S))-(\d{5})-of-(\d{5})\.gguf$",
++                name, re.I)
++            if not m38 and not mgsq:
++                messagebox.showerror(
++                    "请选择主引擎主权重",
++                    "文件名不符合主引擎官方命名：\n"
++                    "• Qwen3.8：Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf（或 GSQ-RCO-...）\n"
++                    "• Qwen3.6：Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf / -UD-Q6_K_XL.gguf / -Q8_0.gguf\n\n"
++                    f"所选文件：{path}")
++                return
++            if m38:
++                canon = {b.lower(): b for b in QWEN38_UD_BUILDS}
++                model = canon.get(m38.group(1).lower(), "")
++                fam = "unsloth"
++                idx, total = int(m38.group(2)), int(m38.group(3))
++                if not model:
++                    messagebox.showerror("无法识别模型",
++                                         f"Qwen3.8-Flash-Next 不支持的 Unsloth 构建：{m38.group(1)}\n\n支持：{'、'.join(QWEN38_UD_BUILDS)}")
++                    return
++            else:
++                canon = {b.lower(): b for b in QWEN38_GSQ_BUILDS}
++                model = canon.get(mgsq.group(2).lower(), "")
++                fam = "qwen"
++                idx, total = int(mgsq.group(3)), int(mgsq.group(4))
++                if not model:
++                    messagebox.showerror("无法识别模型",
++                                         f"Qwen3.8-Flash-Next 不支持的 GSQ-RCO 构建：{mgsq.group(2)}\n\n支持：{'、'.join(QWEN38_GSQ_BUILDS)}")
++                    return
++            if idx != 1:
++                messagebox.showerror("请选择分片一",
++                                     f"你选的是第 {idx:05d} 片；请选择分片一（-00001-of-{total:05d}）。\n\n所选文件：{path}")
++                return
++            stem = name.split(f"-{idx:05d}-of-{total:05d}.gguf")[0]
++            missing = [f"{stem}-{i:05d}-of-{total:05d}.gguf" for i in range(1, total + 1)
++                       if not (folder / f"{stem}-{i:05d}-of-{total:05d}.gguf").is_file()]
++            if missing:
++                messagebox.showerror(
++                    "分片不完整",
++                    f"缺少 {len(missing)} 个主分片：\n  " + "\n  ".join(missing) +
++                    f"\n\n目录：{folder}\n请补齐同一主干的全部 {total} 片后再安装。")
++                return
++            label = f"Qwen3.8-Flash-Next-{model}"
++            gguf_arg = str(path)
++            lines_files = [f"分片一：{name}（共 {total} 片）"]
++            mm_name = "mmproj-Qwen3.8-Flash-Next-BF16.gguf"
++        mm = mm_name if (folder / mm_name).is_file() else ""
++        lines = [f"模型类别：主引擎（{'Qwen3.8-Flash-Next' if fam in ('unsloth', 'qwen') else 'Qwen3.6-35B-A3B'}）",
++                 f"官方 --family：{fam}", f"官方 --model：{model}", f"模型名称：{label}",
++                 f"文件夹：{folder}"] + lines_files + [
++                 "视觉 mmproj：" + (mm if mm else "未发现（图片关闭）")]
++        if not self._confirm_third_party(lines):
++            return
++        args = [str(self._python_exe()), str(self._setup_py()),
++                "--family", fam, "--model", model,
++                "--gguf-dir", gguf_arg, "--custom-label", label,
++                "--models-dir", str(folder.parent),
++                "--data-dir", str(self.models_root), "--set-default-data-dir",
++                "--yes", "--no-start", "--output", "human"]
++        self._launch_third_party_install(args, label, "主引擎（Qwen3.8-Flash-Next / Qwen3.6-35B-A3B）")
++
+     # setup.py 认可的 --model 取值（1.0.77 引擎）
+     THIRD_PARTY_MODELS = (
+         "Q2_0", "IQ2_XS", "IQ3_XXS", "IQ3_S", "IQ1_M", "UD-IQ4_XS", "UD-Q4_K_XL", "UD-Q5_K_XL",

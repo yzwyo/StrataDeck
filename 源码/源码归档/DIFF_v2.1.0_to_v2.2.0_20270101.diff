@@ -1,0 +1,1333 @@
+--- 源码\源码归档\strata_launcher_v2.1.0_20270101.py
++++ strata_launcher.py
+@@ -46,7 +46,7 @@
+     return Path(__file__).resolve().parent
+ 
+ 
+-VERSION = "2.1.0-portable"
++VERSION = "2.2.0-portable"
+ SIGNATURE = "yzwyo"
+ REPO_URL = "https://github.com/yzwyo/StrataDeck"
+ 
+@@ -403,55 +403,280 @@
+ # ============================================================================
+ # 单一数据源：参数定义
+ # ============================================================================
++# 2.2.0：参数统一为 10 元组：
++#   (key, label, hint, kind, choices, flag, cfg_key, group, adv, mode)
++#   kind  : int / num（数值输入）| combo（下拉）| combo_edit（可下拉可手输）
++#   group : PARAM_GROUPS 的键（界面按组显示）
++#   adv   : False=常用（默认显示）；True=高级（打开「高级参数」开关后才显示）
++#   mode  : "" 自动（有 flag 写引擎参数 args，有 cfg_key 写顶层配置键）
++#           arg / user（args+user_args）/ cfg / cfg_int / cfg_num / cfg_bool / cfg_list
++#           flag_switch / neg_switch / resident_experts / hy4_drafting / env / env_bool
++#           vision_max / vision_min / sampling / mcp / special
++PARAM_GROUPS = {
++    "basic": "基础",
++    "ctx": "上下文 / KV",
++    "mem": "显存 / 内存",
++    "draft": "草稿 / 投机",
++    "vision": "视觉",
++    "gpu": "多卡 / 分层",
++    "serve": "服务 / 接口",
++    "think": "思考 / 采样",
++    "cache": "缓存 / 性能",
++    "tools": "工具（MCP）",
++}
++SW_DEFAULT = "auto"          # 自动/引擎默认占位（逻辑上 auto 与留空等价）
++UNSET_WORDS = ("", "auto", "默认", "默认（不写）")
++
++
++def _P(key, label, hint, kind="combo", choices=None, flag="", cfg_key="",
++       group="basic", adv=False, mode=""):
++    return (key, label, hint, kind, choices, flag, cfg_key, group, adv, mode)
++
++
++def _shared_serve_adv() -> list:
++    """各家族共用的服务 / 采样 / 思考 / 工具（MCP）高级参数（顶层 run config 键，官方 serve 读取）。"""
++    return [
++        _P("max_tokens", "输出上限 token", "请求未带 max_tokens 时的默认输出上限（顶层 max_tokens）",
++           "int", None, "", "max_tokens", "serve", True, "cfg_int"),
++        _P("lazy_load", "延迟加载", "on=启动时不加载模型，首次请求才加载",
++           "combo", [SW_DEFAULT, "on", "off"], "", "lazy_load", "serve", True, "cfg_bool"),
++        _P("idle_unload_s", "空闲卸载（秒）", "多久无请求后卸载模型；留空/0 不卸载",
++           "num", None, "", "idle_unload_s", "serve", True, "cfg_num"),
++        _P("engine_silence_s", "引擎无响应超时（秒）", "引擎多久无输出视为卡死（官方默认 300）",
++           "int", None, "", "engine_silence_s", "serve", True, "cfg_int"),
++        _P("api_monitor", "请求记录 api_monitor", "on=内存保留最近 100 次请求的提示与回答（/api-monitor）",
++           "combo", [SW_DEFAULT, "on", "off"], "", "api_monitor", "serve", True, "cfg_bool"),
++        _P("aliases", "模型别名", "逗号分隔：客户端可用的其它模型名",
++           "combo_edit", ["auto"], "", "aliases", "serve", True, "cfg_list"),
++        _P("max_queue", "最大排队数", "槽位全忙时最多排队多少个请求（0–4096，官方 --max-queue）",
++           "int", None, "", "max_queue", "serve", True, "cfg_int"),
++        _P("queue_timeout", "排队超时（秒）", "排队等待首个引擎响应的时间上限（需先填最大排队数）",
++           "num", None, "", "queue_timeout", "serve", True, "cfg_num"),
++        _P("reasoning_budget_tokens", "思考预算 token", "每个请求的思考上限（0 或留空 = 不限）",
++           "int", None, "", "reasoning_budget_tokens", "think", True, "cfg_int"),
++        _P("effort_position", "推理强度位置", "end=把非默认推理强度放到末尾系统轮，改档可复用缓存",
++           "combo", [SW_DEFAULT, "start", "end"], "", "effort_position", "think", True, "cfg"),
++        _P("anthropic_thinking", "Anthropic 思考", "model=按模型默认思考；on_request=仅请求要求时思考",
++           "combo", [SW_DEFAULT, "model", "on_request"], "", "anthropic_thinking", "think", True, "cfg"),
++        _P("fit_max_tokens", "裁剪超长输出上限", "on=输出上限超出剩余上下文时自动缩短（默认 on）；off=返回 400",
++           "combo", [SW_DEFAULT, "on", "off"], "", "fit_max_tokens", "think", True, "cfg_bool"),
++        _P("temperature", "温度 Temperature", "未指定采样温度时的默认值（留空=模型默认）",
++           "combo_edit", ["auto", "0.6", "0.7", "1.0"], "", "temperature", "think", True, "sampling"),
++        _P("top_p", "Top-P", "核采样阈值（0–1，留空=模型默认）",
++           "combo_edit", ["auto", "0.9", "0.95", "1.0"], "", "top_p", "think", True, "sampling"),
++        _P("top_k", "Top-K", "只从概率最高的 K 个 token 采样（1–64）",
++           "int", None, "", "top_k", "think", True, "sampling"),
++        _P("min_p", "Min-P", "相对最高概率的最低保留阈值（0–1）",
++           "combo_edit", ["auto", "0.0", "0.05", "0.1"], "", "min_p", "think", True, "sampling"),
++        _P("mcp_timeout_s", "MCP 工具超时（秒）", "单次 MCP 工具调用超时（官方默认 60）",
++           "int", None, "", "timeout_s", "tools", True, "mcp"),
++        _P("mcp_max_rounds", "MCP 最大轮数", "一次回答里最多连续调用几轮工具（官方默认 8）",
++           "int", None, "", "max_rounds", "tools", True, "mcp"),
++        _P("mcp_max_result_chars", "MCP 结果字符上限", "单条工具结果最多保留多少字符（官方默认 20000）",
++           "int", None, "", "max_result_chars", "tools", True, "mcp"),
++    ]
++
++
+ PARAMS = [
+-    ("port",            "端口",            "服务监听端口",          "int",   None,                                      None,              "port"),
+-    ("prefill",         "预填充长度",      "auto=终端按显存自动选块；填数字=固定（写入 user_args，防止被终端改写）", "combo_edit", ["auto", "2048", "4096", "8192", "16384"], "--prefill", None),
+-    ("max_context",     "最大上下文",      "上下文窗口上限（支持 128K–512K/1M）", "int",   None,                          "--max-context",   None),
+-    ("spec",            "DFlash2 草稿深度", "DFlash2 投机窗口（--spec，写入 user_args）；留空或 0 自动用 6，推荐 6（MTP 模式无效）", "int", None, "--spec", None),
+-    ("vram_reserve_mib", "预留显存 MiB",   "留给其他程序的显存",    "int",   None,                                      "--vram-reserve-mib", None),
+-    ("resident_headroom", "RAM 余量 GiB",  "专家进内存的余量，越低越多（默认3最优）", "int", None,                    None,              None),
+-    ("kv_resident",     "KV 常驻",         "常驻 KV cache 层数",    "int",   None,                                      "--kv-resident",   None),
+-    ("kv",              "KV 量化",         "Qwen4 支持 int8/fp16/fp8/k8v4/q4_0（q8_0 为旧档保留）", "combo", ["int8", "fp16", "fp8", "k8v4", "q4_0", "q8_0"], "--kv", None),
+-    ("expert_cache",    "专家缓存",        "",                      "combo", ["auto", "off"],                          "--expert-cache",  None),
+-    ("drafting",        "草稿器（MTP/DFlash2）", "off=关闭；auto/mtp=MTP 草稿层；dflash2=DFlash2 草稿器", "combo", ["off", "auto", "mtp", "dflash2"], None, "drafting"),
+-    ("mtp_spec",        "MTP 草稿深度",    "MTP 一次预测的 token 数（默认3最优，越大接受率越低）", "int", None,              None,              None),
+-    ("effort",          "推理强度",        "xhigh>high>low>off", "combo", ["xhigh", "high", "low", "off"],       None,              "effort"),
+-    ("thinking",        "思考模式",        "on=高思考，off=关闭（与推理强度重叠）", "combo", ["on", "off"],                  None,              "thinking"),
+-    ("vision",          "视觉",            "off=关闭；on（GPU 动态）=0.2.48 弹性 GPU 视觉（12GB 可用）；on（CPU）=CPU 读图", "combo", ["off", "on（GPU 动态）", "on（CPU）"], None, None),
+-    ("engram",          "engram 表",       "",                      "combo", ["builtin（内置 IQ4_NL）", "q8_0（高精度）"], None,       None),
+-    ("memory_guard",    "内存守卫",        "Terminal 自动内存 guard", "combo", ["off", "on"],                          None,              "memory_guard"),
+-    ("gpu",             "GPU 编号",        "多卡时指定 GPU 索引",    "int",   None,                                      None,              "gpu"),
+-    ("gpus_asked",      "多 GPU 询问",     "是否让启动器选择多卡",  "combo", ["on", "off"],                         None,              "gpus_asked"),
+-]
++    # ---- 常用参数（不开高级参数时只显示这些，保持简单明了） ----
++    _P("port",              "端口",            "服务监听端口", "int", None, "", "port", "basic"),
++    _P("max_context",       "最大上下文",      "上下文窗口上限（支持 128K–512K/1M）",
++       "int", None, "--max-context", "", "ctx"),
++    _P("prefill",           "预填充长度",      "auto=终端按显存自动选块；填数字=固定（写入 user_args，防止被终端改写）",
++       "combo_edit", ["auto", "2048", "4096", "8192", "16384"], "--prefill", "", "ctx", False, "special"),
++    _P("kv",                "KV 量化",         "Qwen4 支持 int8/fp16/fp8/k8v4/q4_0（q8_0 为旧档保留）",
++       "combo", ["int8", "fp16", "fp8", "k8v4", "q4_0", "q8_0"], "--kv", "", "ctx"),
++    _P("kv_resident",       "KV 常驻",         "常驻 KV cache 层数（--kv-resident）；auto=由引擎/终端决定",
++       "int", None, "--kv-resident", "", "ctx", False),
++    _P("drafting",          "草稿器（MTP/DFlash2）", "off=关闭；mtp=MTP 草稿层；dflash2=DFlash2 草稿器",
++       "combo", ["off", "mtp", "dflash2"], "", "drafting", "draft", False, "special"),
++    _P("spec",              "DFlash2 草稿深度", "DFlash2 投机窗口（--spec，写入 user_args）；auto 或留空由终端决定（12GB 卡实跑 6，推荐 6）；MTP 模式无效",
++       "int", None, "", "", "draft", False, "special"),
++    _P("effort",            "推理强度",        "xhigh > high > low > off", "combo", ["xhigh", "high", "low", "off"], "", "effort", "think", False),
++    _P("vision",            "视觉",            "off=关闭；on（GPU 动态）=弹性 GPU 视觉（12GB 可用）；on（CPU）=CPU 读图",
++       "combo", ["off", "on（GPU 动态）", "on（CPU）"], "", "", "vision", False, "special"),
++    _P("parallel",          "并发请求数",      "同时处理的请求数（auto=按显卡算，通常 1；多并发会占用更多 KV/槽位显存）",
++       "int", None, "", "parallel", "serve", False, "cfg_int"),
++    _P("expert_cache",      "专家缓存",        "auto=按显存自动；off=关闭；也可填显存专家槽位数（--expert-cache）",
++       "combo_edit", ["auto", "off"], "--expert-cache", "", "mem", False),
++    _P("vram_reserve_mib",  "预留显存 MiB",    "留给其他程序的显存 MiB（--vram-reserve-mib）",
++       "int", None, "--vram-reserve-mib", "", "mem", False),
++    _P("resident_headroom", "RAM 余量 GiB",    "专家进内存的 RAM 余量，越低越多（默认 3 最优）",
++       "int", None, "", "", "mem", False, "special"),
++    _P("gpu",               "GPU 编号",        "多卡时指定 GPU 索引", "int", None, "", "gpu", "mem", False, "special"),
++    _P("gpus_asked",        "多 GPU 询问",     "是否让启动器/终端按可用显存自动选择多卡",
++       "combo", ["on", "off"], "", "gpus_asked", "mem", False, "special"),
++    _P("mtp_spec",          "MTP 草稿深度",    "MTP 一次预测的 token 数（默认 3 最优，越大接受率越低；仅 MTP 草稿器生效）",
++       "int", None, "", "", "draft", False, "special"),
++    _P("thinking",          "思考模式",        "on=高思考，off=关闭（与推理强度重叠）", "combo", ["on", "off"], "", "thinking", "think", False),
++    _P("engram",            "engram 表",       "builtin=内置 IQ4_NL 表；q8_0=高精度表（需在路径页填表文件）",
++       "combo", ["builtin（内置 IQ4_NL）", "q8_0（高精度）"], "", "", "ctx", False, "special"),
++    _P("memory_guard",      "内存守卫",        "Terminal 自动内存 guard", "combo", ["off", "on"], "", "memory_guard", "serve", False, "special"),
++    # ---- 高级参数（打开「高级参数」开关后才显示；auto/留空=不写进配置、沿用官方模板） ----
++    _P("kv_grow",           "KV 弹性增长",     "on=KV 按实际到达的 token 增长，省出的显存给专家缓存（仅单卡 + 专家画像生效）",
++       "combo", [SW_DEFAULT, "on", "off"], "--kv-grow", "", "ctx", True, "flag_switch"),
++    _P("vram_elastic",      "弹性显存分段",    "on=专家缓存分段持有，可在请求间借出显存（POST /v1/vram）",
++       "combo", [SW_DEFAULT, "on", "off"], "", "vram_elastic", "mem", True, "cfg_bool"),
++    _P("vram_segment_mib",  "弹性分段 MiB",    "弹性显存分段大小（引擎默认 512，至少 64）",
++       "int", None, "", "vram_segment_mib", "mem", True, "cfg_int"),
++    _P("pool_workers",      "CPU 专家池线程",  "CPU 专家池线程数（--pool-workers，默认按物理核自动）",
++       "int", None, "--pool-workers", "", "mem", True, "arg"),
++    _P("pool_affinity",     "CPU 池选核策略",  "all / auto / p-cores / measure（--pool-affinity，默认 auto）",
++       "combo", ["auto", "all", "p-cores", "measure"], "--pool-affinity", "", "mem", True, "arg"),
++    _P("mmap_experts",      "专家用 mmap",     "on=专家缓存改用文件映射（不常驻内存 arena）",
++       "combo", [SW_DEFAULT, "on", "off"], "--mmap-experts", "", "mem", True, "flag_switch"),
++    _P("gpu_order",         "GPU 排序",        "auto=按速度重排；as_given=保持配置顺序（多卡分层时）",
++       "combo", ["auto", "as_given"], "", "gpu_order", "gpu", True, "cfg"),
++    _P("layer_split",       "分层切分",        "多卡分层：auto 或递增切分点（如 18 或 16,32）",
++       "combo_edit", ["auto", "18", "16,32"], "", "layer_split", "gpu", True, "cfg"),
++    _P("split_skip_if_fits", "放得下就单卡",   "on=模型能装进一张卡时只跑单卡",
++       "combo", [SW_DEFAULT, "on", "off"], "", "split_skip_if_fits", "gpu", True, "cfg_bool"),
++    _P("draft_conf",        "DFlash2 置信阈值", "DFlash2 窗口提前结束阈值（--draft-conf，写入 user_args）；auto=按显卡自动（官方 0.35）",
++       "combo_edit", ["auto", "0.35", "0.5", "0.7", "0.8"], "--draft-conf", "", "draft", True, "user"),
++    _P("spec_min_p",        "MTP 置信阈值",    "MTP 多猜一个 token 所需置信度（--spec-min-p，官方常见 0.5）",
++       "combo_edit", ["auto", "0.5", "0.3", "0.7"], "--spec-min-p", "", "draft", True, "user"),
++    _P("spec_long_ctx",     "长文单步阈值",    "提示词超过 N token 时每次只猜 1 个（--spec-long-ctx，0=关）",
++       "int", None, "--spec-long-ctx", "", "draft", True, "user"),
++    _P("mtp_q4",            "MTP 4-bit 投影",  "all / proj / head：MTP 投影层用 4-bit 省显存（--mtp-q4）",
++       "combo", [SW_DEFAULT, "all", "proj", "head"], "--mtp-q4", "", "draft", True, "user"),
++    _P("mtp_hnorm",         "MTP 归一化",      "pooled=四流共用一次 RMS（默认）；stream=每流一次（--mtp-hnorm）",
++       "combo", [SW_DEFAULT, "pooled", "stream"], "--mtp-hnorm", "", "draft", True, "user"),
++    _P("mtp_window",        "MTP 窗口上限",    "MTP 窗口最多覆盖多少 token（--mtp-window）",
++       "int", None, "--mtp-window", "", "draft", True, "user"),
++    _P("suffix_draft",      "后缀重复草稿",    "从上下文里重复出现的后缀草拟（--suffix-draft N，0=只用 MTP）",
++       "int", None, "--suffix-draft", "", "draft", True, "user"),
++    _P("lookup_max_t",      "提示词查找窗口",  "按提示词里重复片段草拟的最大窗口（--lookup-max-t，≤16，0=关）",
++       "int", None, "--lookup-max-t", "", "draft", True, "user"),
++    _P("batch_mtp",         "并发也跑 MTP",    "on=多请求并发时每个槽位也各自验证 MTP 草稿（--batch-mtp）",
++       "combo", [SW_DEFAULT, "on", "off"], "--batch-mtp", "", "draft", True, "flag_switch"),
++    _P("vision_max_tokens", "视觉最大 token",  "每张图片最多编码成多少 token（vision.max_tokens，默认 1024）",
++       "int", None, "", "max_tokens", "vision", True, "vision_max"),
++    _P("vision_min_tokens", "视觉最小 token",  "每张图片最少编码成多少 token（vision.min_tokens）",
++       "int", None, "", "min_tokens", "vision", True, "vision_min"),
++    _P("prompt_cache",      "提示词缓存份数",  "保留多少份对话检查点（--prompt-cache，官方默认 6）",
++       "int", None, "--prompt-cache", "", "cache", True, "user"),
++    _P("prompt_cache_every", "检查点间隔 token", "每隔多少新 token 也存一份检查点（--prompt-cache-every，0=关）",
++       "int", None, "--prompt-cache-every", "", "cache", True, "user"),
++    _P("prompt_cache_spread", "分散提示词检查点", "on=检查点从对话末尾往回分散保留（--prompt-cache-spread）",
++       "combo", [SW_DEFAULT, "on", "off"], "--prompt-cache-spread", "", "cache", True, "flag_switch"),
++    _P("conversation_cache_mib", "对话停泊缓存 MiB", "驻留内存的对话缓存预算（--conversation-cache-mib，0=关）",
++       "int", None, "--conversation-cache-mib", "", "cache", True, "user"),
++    _P("conversation_cache_slots", "对话停泊槽数", "最多停泊多少段对话（--conversation-cache-slots，默认 4）",
++       "int", None, "--conversation-cache-slots", "", "cache", True, "user"),
++    _P("deterministic",     "确定性输出",      "on=同一提示与设置每次答案一致（--deterministic，略慢约 3%）",
++       "combo", [SW_DEFAULT, "on", "off"], "--deterministic", "", "cache", True, "flag_switch"),
++] + _shared_serve_adv()
+ 
+ # 1.8.3：运行参数按模型家族切换（Qwen4 保持原表；Hy4.1 / DeepSeek / 主引擎按官方源码确认的选项列出）
+ PARAMS_HY4 = [
+-    ("port",             "端口",       "服务监听端口",                                                              "int",   None,             None,           "port"),
+-    ("max_context",      "最大上下文", "Hy4.1-Flash 上下文窗口（--context）；官方默认 131072（128K）",               "int",   None,             "--context",    None),
+-    ("kv",               "KV 量化",    "int8 → --kv q8_0；fp16 → --kv f16（官方默认 fp16）",                       "combo", ["int8", "fp16"], "--kv",         None),
+-    ("kv_resident",      "KV 常驻",    "常驻显存/内存的 KV token 数（--kv-resident）；留空由终端按显存自动",         "int",   None,             "--kv-resident", None),
+-    ("vision_mode",      "视觉设备",   "视觉编码器位置（--vision-mode）：cpu / gpu；仅模板含视觉投影时生效（官方 <22GB 默认 cpu）", "combo", ["cpu", "gpu"], None, "vision_mode"),
+-    ("reasoning_effort", "推理强度",   "none / low / high（默认）/ max；2 档构建只接受 high/none，AngelSlim 4 档还支持 low/max", "combo", ["none", "low", "high", "max"], None, "reasoning_effort"),
+-]
++    # ---- 常用 ----
++    _P("port",             "端口",       "服务监听端口", "int", None, "", "port", "basic"),
++    _P("max_context",      "最大上下文", "Hy4.1-Flash 上下文窗口（--context）；官方默认 131072（128K）",
++       "int", None, "--context", "", "ctx"),
++    _P("kv",               "KV 量化",    "int8 → --kv q8_0；fp16 → --kv f16；auto=引擎默认（fp16）",
++       "combo", ["auto", "int8", "fp16"], "--kv", "", "ctx"),
++    _P("kv_resident",      "KV 常驻",    "常驻显存/内存的 KV token 数（--kv-resident）；auto=由终端按显存自动",
++       "int", None, "--kv-resident", "", "ctx"),
++    _P("parallel",         "并发请求数", "同时处理的请求数（配置键 parallel，官方默认 1）",
++       "int", None, "", "parallel", "serve", False, "cfg_int"),
++    _P("vision_mode",      "视觉设备",   "视觉编码器位置（--vision-mode）：auto / cpu / gpu；仅模板含视觉投影时生效（官方 <22GB 默认 cpu）",
++       "combo", ["auto", "cpu", "gpu"], "", "vision_mode", "vision", False, "special"),
++    _P("reasoning_effort", "推理强度",   "auto / none / low / high / max；2 档构建只接受 high/none，AngelSlim 4 档还支持 low/max",
++       "combo", ["auto", "none", "low", "high", "max"], "", "reasoning_effort", "think", False, "cfg"),
++    # ---- 高级 ----
++    _P("expert_vram",      "GPU 专家预算 GiB", "显卡上放多少专家（--expert-vram；auto=按显存自动）",
++       "num", None, "--expert-vram", "", "mem", True, "arg"),
++    _P("resident_experts", "专家分驻显存/内存", "on=专家分驻显存与内存（--resident-experts）；off=不分驻（--no-resident-experts）",
++       "combo", [SW_DEFAULT, "on", "off"], "", "", "mem", True, "resident_experts"),
++    _P("hy4_drafting",     "草稿器开关", "off=关闭草稿器（--draft off）；on=启用内置 DFly/MTP 草稿",
++       "combo", [SW_DEFAULT, "on", "off"], "", "drafting", "draft", True, "hy4_drafting"),
++    _P("draft_tokens",     "草稿 token 数", "每次验证的草稿数（--draft-tokens；MTP 1–7，DFly 1–5，默认 3）",
++       "int", None, "--draft-tokens", "", "draft", True, "arg"),
++    _P("draft_window",     "草稿窗口策略", "草稿窗口结束方式（--draft-window，默认 confidence）",
++       "combo", [SW_DEFAULT, "confidence"], "--draft-window", "", "draft", True, "arg"),
++    _P("pool_workers",     "CPU 专家线程", "CPU 专家工作线程数（STRATA_HY4_FLASH_CPU_WORKERS，0=按物理核自动）",
++       "int", None, "STRATA_HY4_FLASH_CPU_WORKERS", "", "mem", True, "env"),
++    _P("prefill_chunk",    "预填充块 token", "预填充每块 token 数（STRATA_HY4_FLASH_PREFILL_CHUNK：auto/512/1024/2048/4096）",
++       "combo_edit", ["auto", "512", "1024", "2048", "4096"], "STRATA_HY4_FLASH_PREFILL_CHUNK", "", "ctx", True, "env"),
++    _P("prefill_borrow",   "预填充借用显存", "on=预填充可借用专家池显存（1）；off=禁用（0）",
++       "combo", [SW_DEFAULT, "on", "off"], "STRATA_HY4_FLASH_PREFILL_BORROW", "", "ctx", True, "env_bool"),
++    _P("engram_io",        "Engram 读取方式", "mmap=走页缓存（默认）；direct=直接 I/O，不占页缓存",
++       "combo", [SW_DEFAULT, "mmap", "direct"], "STRATA_HY4_FLASH_ENGRAM_IO", "", "cache", True, "env"),
++    _P("session_cache_max_gib", "会话缓存 GiB", "会话缓存总上限（--session-cache-max-gib，0=关）",
++       "num", None, "--session-cache-max-gib", "", "cache", True, "arg"),
++    _P("session_cache_slots", "会话缓存槽位", "最多缓存多少段会话（--session-cache-slots）",
++       "int", None, "--session-cache-slots", "", "cache", True, "arg"),
++] + _shared_serve_adv()
+ 
+ PARAMS_DSV41 = [
+-    ("port",             "端口",       "服务监听端口",                                                             "int",   None, None,            "port"),
+-    ("max_context",      "最大上下文", "DeepSeek-V4.1 上下文窗口（--max-context）；官方默认 131072，最高 1M",         "int",   None, "--max-context", None),
+-    ("parallel",         "并发请求数", "同时处理的请求数（--parallel，1–8）；官方默认 1",                            "int",   None, "--parallel",    None),
+-    ("vision_mode",      "视觉设备",   "视觉编码器位置（--vision-mode，官方默认按显存：<22GB→cpu，≥24GB/UMA→gpu）；仅模板含 --mmproj 时生效", "combo", ["cpu", "gpu"], None, "vision_mode"),
+-    ("dspark",           "草稿器（DSpark-3）", "auto=启用（默认，7.92 GiB 自适应回退）；off=关闭",                    "combo", ["auto", "off"], None, "drafting"),
+-    ("reasoning_effort", "推理强度",   "none / low / medium / high（默认）/ max",                                  "combo", ["none", "low", "medium", "high", "max"], None, "reasoning_effort"),
+-]
++    # ---- 常用 ----
++    _P("port",             "端口",       "服务监听端口", "int", None, "", "port", "basic"),
++    _P("max_context",      "最大上下文", "DeepSeek-V4.1 上下文窗口（--max-context）；官方默认 131072，最高 1M",
++       "int", None, "--max-context", "", "ctx"),
++    _P("parallel",         "并发请求数", "同时处理的请求数（--parallel，1–8）；官方默认 1",
++       "int", None, "--parallel", "", "serve"),
++    _P("vision_mode",      "视觉设备",   "视觉编码器位置（--vision-mode，auto/cpu/gpu；默认按显存：<22GB→cpu，≥24GB/UMA→gpu）；仅模板含 --mmproj 时生效",
++       "combo", ["auto", "cpu", "gpu"], "", "vision_mode", "vision", False, "special"),
++    _P("dspark",           "草稿器（DSpark-3）", "auto=启用（默认，7.92 GiB 自适应回退）；off=关闭",
++       "combo", ["auto", "off"], "", "drafting", "draft", False, "special"),
++    _P("reasoning_effort", "推理强度",   "auto / none / low / medium / high / max（默认 high）",
++       "combo", ["auto", "none", "low", "medium", "high", "max"], "", "reasoning_effort", "think", False, "cfg"),
++    # ---- 高级 ----
++    _P("vision_resident",  "视觉常驻显存", "on=视觉编码器常驻显存（--vision-resident）；auto/off=懒加载弹性视觉（默认 0 MiB 常驻）",
++       "combo", [SW_DEFAULT, "on", "off"], "--vision-resident", "", "vision", True, "flag_switch"),
++    _P("gpus",             "多 GPU 列表", "多卡时指定参与的 GPU 索引，如 0,1（--gpus）",
++       "combo_edit", ["0,1"], "--gpus", "", "gpu", True, "arg"),
++] + _shared_serve_adv()
+ 
+ # 2.0.1：主引擎（Qwen3.8-Flash-Next / Qwen3.6）自己的参数表——官方 args 是 --native/--max-context/
+ # --prefill/--kv/--mtp 值参数；不写 --mtp 即默认 Drafting Auto。KV 官方合法值 fp32/fp16/fp8/fp4。
+ PARAMS_MAIN = [
+-    ("port",        "端口",       "服务监听端口",                                                                "int",   None, None,            "port"),
+-    ("max_context", "最大上下文", "上下文窗口（--max-context）；官方默认 131072（128K）",                          "int",   None, "--max-context", None),
+-    ("prefill",     "预填充长度", "官方默认 auto；数字会固定预填充块（--prefill，写入配置）",                        "combo_edit", ["auto", "2048", "4096", "8192", "16384"], "--prefill", None),
+-    ("kv",          "KV 量化",    "Flash-Next / Qwen3.6 支持 fp32 / fp16 / fp8 / fp4（不写则用引擎默认）",          "combo", ["fp32", "fp16", "fp8", "fp4"], "--kv", None),
+-    ("parallel",    "并发请求数", "同时处理的请求数（配置键 parallel）；官方默认 1",                                  "int",   None, None,            "parallel"),
+-]
++    # ---- 常用 ----
++    _P("port",        "端口",       "服务监听端口", "int", None, "", "port", "basic"),
++    _P("max_context", "最大上下文", "上下文窗口（--max-context）；官方默认 131072（128K）",
++       "int", None, "--max-context", "", "ctx"),
++    _P("prefill",     "预填充长度", "官方默认 auto；数字会固定预填充块（--prefill，写入配置）",
++       "combo_edit", ["auto", "2048", "4096", "8192", "16384"], "--prefill", "", "ctx"),
++    _P("kv",          "KV 量化",    "Flash-Next / Qwen3.6 支持 fp32 / fp16 / fp8 / fp4（auto=引擎默认）",
++       "combo", ["auto", "fp32", "fp16", "fp8", "fp4"], "--kv", "", "ctx", False, "arg"),
++    _P("parallel",    "并发请求数", "同时处理的请求数（配置键 parallel）；官方默认 1",
++       "int", None, "", "parallel", "serve", False, "cfg_int"),
++    # ---- 高级 ----
++    _P("mtp",         "MTP 草稿层", "off=关闭 MTP 草稿层（省约 1GB 显存，略慢）；on=启用（默认）；auto=按引擎默认",
++       "combo", [SW_DEFAULT, "on", "off"], "", "mtp", "draft", True, "cfg_bool"),
++    _P("drafting",    "草稿器选择", "auto=自动（DFlash2 或 MTP）；mtp / dflash2 / off",
++       "combo", ["auto", "mtp", "dflash2", "off"], "", "drafting", "draft", True, "cfg"),
++    _P("spec",        "草稿深度（--spec）", "投机验证窗口大小（写入 user_args）；auto=引擎默认",
++       "int", None, "--spec", "", "draft", True, "user"),
++    _P("draft_conf",  "DFlash2 置信阈值", "DFlash2 窗口提前结束阈值（--draft-conf，写入 user_args）；auto=自动",
++       "combo_edit", ["auto", "0.35", "0.5", "0.7", "0.8"], "--draft-conf", "", "draft", True, "user"),
++    _P("batch_mtp",   "并发也跑 MTP", "on=多请求并发时每个槽位也验证 MTP 草稿（--batch-mtp）",
++       "combo", [SW_DEFAULT, "on", "off"], "--batch-mtp", "", "draft", True, "flag_switch"),
++    _P("kv_resident", "KV 常驻", "常驻 KV cache 的 token 数（--kv-resident）",
++       "int", None, "--kv-resident", "", "ctx", True, "arg"),
++    _P("vram_reserve_mib", "预留显存 MiB", "留给其他程序的显存（--vram-reserve-mib）",
++       "int", None, "--vram-reserve-mib", "", "mem", True, "arg"),
++    _P("expert_cache", "专家缓存", "auto=自动；off=关闭；或填专家槽位数（--expert-cache）",
++       "combo_edit", ["auto", "off"], "--expert-cache", "", "mem", True, "arg"),
++    _P("pool_workers", "CPU 专家池线程", "CPU 专家池线程数（--pool-workers）",
++       "int", None, "--pool-workers", "", "mem", True, "arg"),
++    _P("layer_split", "分层切分", "多卡分层：auto 或递增切分点（如 18 或 16,32）",
++       "combo_edit", ["auto", "18", "16,32"], "", "layer_split", "gpu", True, "cfg"),
++    _P("gpu_order",   "GPU 排序", "auto=按速度重排；as_given=保持配置顺序",
++       "combo", ["auto", "as_given"], "", "gpu_order", "gpu", True, "cfg"),
++    _P("split_skip_if_fits", "放得下就单卡", "on=模型能装进一张卡时只跑单卡",
++       "combo", [SW_DEFAULT, "on", "off"], "", "split_skip_if_fits", "gpu", True, "cfg_bool"),
++    _P("vram_elastic", "弹性显存分段", "on=专家缓存分段持有，可在请求间借出显存",
++       "combo", [SW_DEFAULT, "on", "off"], "", "vram_elastic", "mem", True, "cfg_bool"),
++    _P("vram_segment_mib", "弹性分段 MiB", "弹性显存分段大小（引擎默认 512）",
++       "int", None, "", "vram_segment_mib", "mem", True, "cfg_int"),
++    _P("prompt_cache_spread", "分散提示词检查点", "on=检查点从对话末尾往回分散保留（--prompt-cache-spread）",
++       "combo", [SW_DEFAULT, "on", "off"], "--prompt-cache-spread", "", "cache", True, "flag_switch"),
++    _P("vision_max_tokens", "视觉最大 token", "每张图片最多编码成多少 token（vision.max_tokens，默认 1024）",
++       "int", None, "", "max_tokens", "vision", True, "vision_max"),
++    _P("vision_min_tokens", "视觉最小 token", "每张图片最少编码成多少 token（vision.min_tokens）",
++       "int", None, "", "min_tokens", "vision", True, "vision_min"),
++] + _shared_serve_adv()
+ 
+ # 鼠标悬浮在参数项上时，窗口底部显示的提示（“官方默认：xxx   说明”）
+ PARAM_TIPS = {
+@@ -464,7 +689,7 @@
+         "resident_headroom": "启动器默认：3    专家进内存的 RAM 余量 GiB；越低越多专家常驻内存，过低则启动时 RAM 不足会回退 experts via mmap",
+         "kv_resident": "常用：16384    KV 常驻（--kv-resident）token 数，超出部分流式存放；按显存和上下文长度调整",
+         "kv": "常用：int8    官方 Qwen4 支持 int8 / fp16 / fp8 / k8v4 / q4_0（q8_0 为旧档）；q4_0 最省显存但有损，换档建议实测",
+-        "expert_cache": "官方默认：auto    专家缓存策略；auto 由引擎按显存自动决定，off 关闭 (--expert-cache)",
++        "expert_cache": "官方默认：auto    专家缓存策略；auto 由引擎按显存自动决定，off 关闭，或填显存专家槽位数 (--expert-cache)",
+         "drafting": "常用：dflash2（DFlash2 块草稿）或 mtp（MTP 草稿层）；auto 由终端决定，off 关闭草稿器",
+         "mtp_spec": "官方推荐：3    MTP 一次预测的 token 数（越大接受率越低）；对 Qwen4 写入 run 配置 qwen4_mtp_spec，DFlash2 模式无效",
+         "effort": "官方默认：high    推理强度：xhigh > high > low > off（off 立即回答，high 更会思考）",
+@@ -474,14 +699,90 @@
+         "memory_guard": "默认：关闭（填了 RAM 余量时）    Terminal 0.2.29 的 Windows 自动内存 guard；与“RAM 余量”同时开启会互相覆盖",
+         "gpu": "默认：0    多卡时指定主 GPU 索引",
+         "gpus_asked": "默认：on    是否允许启动器/终端按可用显存自动选择多卡",
++        "parallel": "官方默认：自动（按显卡算，12GB 约 1，24GB 约 3，最多 8）    同时处理的请求数；多并发会占用更多 KV/槽位显存",
++        "draft_conf": "官方默认：auto（按显卡自动，官方 0.35）    auto/留空=不写，由终端按显卡决定；填数值写入 user_args，置信度低于它时提前结束 DFlash2 窗口",
++        "spec_min_p": "MTP 扩展窗口所需置信度（--spec-min-p，官方 setup 常写 0.5）；MTP 模式专用",
++        "spec_long_ctx": "提示词达到 N token 后每次只猜 1 个（--spec-long-ctx）；长文想稳可填，0=关闭",
++        "mtp_q4": "MTP 投影/头用 4-bit 省显存（--mtp-q4）；head/all 需要 draft_vocab.bin",
++        "mtp_hnorm": "MTP 隐藏状态归一化方式（--mtp-hnorm，默认 pooled）；不懂别改",
++        "mtp_window": "MTP 窗口上限 token（--mtp-window），默认按 --spec；长文可用来压低窗口",
++        "batch_mtp": "多请求并发时每槽位也验 MTP（--batch-mtp），需要足够显存，且 --batch 槽位 >1 才有意义",
++        "suffix_draft": "后缀重复草拟（--suffix-draft，默认 3，0=只用 MTP）；文本重复多时有效",
++        "lookup_max_t": "提示词查找草拟最大窗口（--lookup-max-t，默认 12，0=关）",
++        "kv_grow": "KV 弹性增长（--kv-grow）：KV 只按实际到达 token 占显存；仅单卡 + --expert-profile 有效",
++        "vram_elastic": "弹性显存分段（vram_elastic）：配合 POST /v1/vram 在请求间借出显存",
++        "pool_workers": "CPU 专家池线程数（--pool-workers）；0=按物理核自动",
++        "pool_affinity": "CPU 池选核定大小策略（--pool-affinity）；一般保持默认",
++        "mmap_experts": "专家改用文件映射（--mmap-experts）；默认优先常驻内存 arena",
++        "layer_split": "多卡分层切分（配置键 layer_split）：auto 或递增切分点（如 18 或 16,32）",
++        "gpu_order": "多卡顺序（配置键 gpu_order）：auto 按速度排，as_given 保持配置顺序",
++        "split_skip_if_fits": "模型能装进一张卡时只跑单卡（split_skip_if_fits）",
++        "vision_max_tokens": "每张图最多多少视觉 token（vision.max_tokens，默认 1024）；小字/表格可调到 1600–2048（更吃显存）",
++        "vision_min_tokens": "每张图最少多少视觉 token（vision.min_tokens）；手填才写进 vision 段",
++        "max_tokens": "顶层 max_tokens：请求不传输出上限时的默认上限；也影响 /v1/models 的 limit.output",
++        "temperature": "采样温度（sampling.temperature）：请求不带时用它，0=贪心；不写用模型卡默认（思考 1.0 / 非思考 0.7）",
++        "top_p": "核采样（sampling.top_p，0–1）；不写用模型卡默认",
++        "top_k": "只从最高概率的 K 个 token 采样（sampling.top_k，1–64）",
++        "min_p": "相对最高概率的最低保留阈值（sampling.min_p，0–1）",
++        "prompt_cache": "保留多少份对话检查点（--prompt-cache，默认 6，0=每次重读）",
++        "prompt_cache_every": "每隔多少新 token 存一份检查点（--prompt-cache-every，默认 16384，0=关）",
++        "prompt_cache_spread": "检查点从对话末尾往回分散保留（--prompt-cache-spread），改写历史后少重读",
++        "conversation_cache_mib": "驻留内存的对话缓存预算 MiB（--conversation-cache-mib，0=关）",
++        "conversation_cache_slots": "最多停泊多少段对话（--conversation-cache-slots，默认 4）",
++        "deterministic": "同提示同设置每次答案一致（--deterministic），解码约慢 3%",
++        "reasoning_budget_tokens": "每个请求思考上限 token（顶层 reasoning_budget_tokens，0/空=不限）",
++        "effort_position": "推理强度放哪（effort_position）：end 放末尾系统轮，改档可复用缓存",
++        "anthropic_thinking": "Anthropic 请求未要求思考时：model 按模型默认，on_request 不思考",
++        "fit_max_tokens": "输出上限超出剩余上下文时自动缩短（fit_max_tokens，默认 on）",
++        "lazy_load": "启动时不加载模型，首次请求才加载（lazy_load）",
++        "idle_unload_s": "多久无请求后卸载模型（idle_unload_s，秒；0=不卸载）",
++        "engine_silence_s": "引擎多久无输出判卡死（engine_silence_s，默认 300 秒）",
++        "api_monitor": "保留最近 100 次请求的提示与回答供 /api-monitor 查看（api_monitor）",
++        "aliases": "客户端可用的其它模型名（aliases，逗号分隔）",
++        "max_queue": "槽位全满后最多排队请求数（max_queue，0–4096）；超出的返回 429",
++        "queue_timeout": "排队等待首个引擎响应上限秒数（queue_timeout，需配最大排队数）",
++        "mcp_timeout_s": "单次 MCP 工具调用超时秒（mcp.timeout_s，默认 60）",
++        "mcp_max_rounds": "一次回答最多连续工具轮数（mcp.max_rounds，默认 8）",
++        "mcp_max_result_chars": "单条工具结果最多保留字符数（mcp.max_result_chars，默认 20000）",
+     },
+     "hy4": {
+         "port": "官方默认：8080    本地服务监听端口",
+         "max_context": "官方默认：131072（128K）    Hy4.1-Flash 上下文窗口（--context）；越大 KV 占用越多",
+         "kv": "官方默认：fp16    KV 精度：int8 → --kv q8_0，fp16 → --kv f16（fp16 只有引擎支持 kv_q8 时才写 flag）",
+         "kv_resident": "官方默认：自动    常驻显存/内存的 KV token 数（--kv-resident）；留空由终端按显存与上下文计算",
++        "parallel": "官方默认：1    同时处理的请求数（配置键 parallel，serve 自动加 --parallel）",
+         "vision_mode": "官方默认：按显存自动（<22GB 用 cpu，≥24GB / UMA 用 gpu）    视觉编码器运行位置（--vision-mode）；需模板含 --vision-shard",
+-        "reasoning_effort": "官方默认：high    推理强度 none / low / high / max；2 档构建只接受 high/none，AngelSlim IQ2_CH/IQ2_AH/Q4_K_M 为 4 档",
++        "reasoning_effort": "官方默认：high    推理强度 none / low / high / max；2 档构建只接受 high/none，AngelSlim 4 档还支持 low/max",
++        "expert_vram": "GPU 上给专家留多少 GiB（--expert-vram）；留空由引擎按可用显存自动",
++        "resident_experts": "专家分驻显存与内存（--resident-experts / --no-resident-experts）；低内存设备用 on",
++        "hy4_drafting": "草稿器开关（配置键 drafting）：off=关闭；on=启用内置 DFly2.1/MTP 草稿",
++        "draft_tokens": "每次验证的草稿 token 数（--draft-tokens；MTP 1–7，DFly 1–5，默认 3）",
++        "draft_window": "草稿窗口结束策略（--draft-window，默认 confidence）",
++        "pool_workers": "CPU 专家线程数（STRATA_HY4_FLASH_CPU_WORKERS，写入 run config env；0=自动）",
++        "prefill_chunk": "预填充每块 token 数（STRATA_HY4_FLASH_PREFILL_CHUNK）；留空按硬件自动",
++        "prefill_borrow": "预填充借用专家池显存（STRATA_HY4_FLASH_PREFILL_BORROW：1 允许 / 0 禁止）",
++        "engram_io": "Engram 表读取方式（STRATA_HY4_FLASH_ENGRAM_IO：mmap=页缓存 / direct=直接 I/O）",
++        "session_cache_max_gib": "会话缓存总上限 GiB（--session-cache-max-gib，0=关）",
++        "session_cache_slots": "最多缓存多少段会话（--session-cache-slots）",
++        "max_tokens": "顶层 max_tokens：请求不传输出上限时的默认上限",
++        "temperature": "采样温度（sampling.temperature）：不写用模型卡默认（Hy4 默认 0.9）",
++        "top_p": "核采样（sampling.top_p，0–1）",
++        "top_k": "只从最高概率的 K 个 token 采样（sampling.top_k，1–64，-1=不限制）",
++        "min_p": "相对最高概率的最低保留阈值（sampling.min_p，0–1）",
++        "mcp_timeout_s": "单次 MCP 工具调用超时秒（mcp.timeout_s，默认 60）",
++        "mcp_max_rounds": "一次回答最多连续工具轮数（mcp.max_rounds，默认 8）",
++        "mcp_max_result_chars": "单条工具结果最多保留字符数（mcp.max_result_chars，默认 20000）",
++        "reasoning_budget_tokens": "每个请求思考上限 token（顶层 reasoning_budget_tokens，0/空=不限）",
++        "effort_position": "推理强度放哪（effort_position）：end 放末尾系统轮",
++        "anthropic_thinking": "Anthropic 请求未要求思考时：model 按模型默认，on_request 不思考",
++        "fit_max_tokens": "输出上限超出剩余上下文时自动缩短（fit_max_tokens，默认 on）",
++        "lazy_load": "启动时不加载模型，首次请求才加载（lazy_load）",
++        "idle_unload_s": "多久无请求后卸载模型（idle_unload_s，秒；0=不卸载）",
++        "engine_silence_s": "引擎多久无输出判卡死（engine_silence_s，默认 300 秒）",
++        "api_monitor": "保留最近 100 次请求记录供 /api-monitor 查看（api_monitor）",
++        "aliases": "客户端可用的其它模型名（aliases，逗号分隔）",
++        "max_queue": "槽位全满后最多排队请求数（max_queue，0–4096）",
++        "queue_timeout": "排队等待首个引擎响应上限秒数（queue_timeout，需配最大排队数）",
+     },
+     "dsv41": {
+         "port": "官方默认：8080    本地服务监听端口",
+@@ -490,6 +791,26 @@
+         "vision_mode": "官方默认：按显存自动（<22GB 用 cpu，≥24GB / UMA 用 gpu）    视觉编码器位置（--vision-mode）；需模板含 --mmproj",
+         "dspark": "官方默认：auto    DSpark-3 MoE 草稿器（7.92 GiB，自适应回退）；off 关闭草稿器只跑主模型",
+         "reasoning_effort": "官方默认：high    推理强度 none / low / medium / high / max",
++        "vision_resident": "on=视觉编码器常驻显存（--vision-resident）；默认懒加载弹性视觉（0 MiB 常驻）",
++        "max_tokens": "顶层 max_tokens：请求不传输出上限时的默认上限",
++        "temperature": "采样温度（sampling.temperature）：不写用模型卡默认（DeepSeek 默认 1.0）",
++        "top_p": "核采样（sampling.top_p，0–1）；DeepSeek 默认 1.0",
++        "top_k": "只从最高概率的 K 个 token 采样（sampling.top_k，1–64）",
++        "min_p": "相对最高概率的最低保留阈值（sampling.min_p，0–1）",
++        "mcp_timeout_s": "单次 MCP 工具调用超时秒（mcp.timeout_s，默认 60）",
++        "mcp_max_rounds": "一次回答最多连续工具轮数（mcp.max_rounds，默认 8）",
++        "mcp_max_result_chars": "单条工具结果最多保留字符数（mcp.max_result_chars，默认 20000）",
++        "reasoning_budget_tokens": "每个请求思考上限 token（顶层 reasoning_budget_tokens，0/空=不限）",
++        "effort_position": "推理强度放哪（effort_position）：end 放末尾系统轮",
++        "anthropic_thinking": "Anthropic 请求未要求思考时：model 按模型默认，on_request 不思考",
++        "fit_max_tokens": "输出上限超出剩余上下文时自动缩短（fit_max_tokens，默认 on）",
++        "lazy_load": "启动时不加载模型，首次请求才加载（lazy_load）",
++        "idle_unload_s": "多久无请求后卸载模型（idle_unload_s，秒；0=不卸载）",
++        "engine_silence_s": "引擎多久无输出判卡死（engine_silence_s，默认 300 秒）",
++        "api_monitor": "保留最近 100 次请求记录供 /api-monitor 查看（api_monitor）",
++        "aliases": "客户端可用的其它模型名（aliases，逗号分隔）",
++        "max_queue": "槽位全满后最多排队请求数（max_queue，0–4096）",
++        "queue_timeout": "排队等待首个引擎响应上限秒数（queue_timeout，需配最大排队数）",
+     },
+     "main": {
+         "port": "官方默认：8080    本地服务监听端口",
+@@ -497,6 +818,41 @@
+         "prefill": "官方默认：auto    官方 setup 写 --prefill auto；填数字会固定预填充块大小（2048–16384）",
+         "kv": "官方合法值：fp32 / fp16 / fp8 / fp4    不写 --kv 时由引擎使用默认精度；fp4 最省显存",
+         "parallel": "官方默认：1    同时处理的请求数（配置键 parallel）；并发会占用更多 KV 显存",
++        "mtp": "官方默认：开启    off 关闭 MTP 草稿层（省约 1GB 显存，略慢）",
++        "drafting": "官方默认：auto    auto/mtp/dflash2/off；dflash2 需有对应草稿器",
++        "spec": "投机验证窗口（--spec，写入 user_args）；越大单步草稿越多但接受率下降",
++        "draft_conf": "DFlash2 窗口提前结束阈值（--draft-conf，写入 user_args；官方默认 0.35）",
++        "batch_mtp": "多请求并发时每槽位也验 MTP 草稿（--batch-mtp）",
++        "kv_resident": "KV 常驻 token 数（--kv-resident），超出部分流式存放",
++        "vram_reserve_mib": "留给其他程序的显存 MiB（--vram-reserve-mib）",
++        "expert_cache": "专家缓存：auto / off / 槽位数（--expert-cache）",
++        "pool_workers": "CPU 专家池线程数（--pool-workers）",
++        "layer_split": "多卡分层切分（配置键 layer_split）：auto 或递增切分点",
++        "gpu_order": "多卡顺序（gpu_order）：auto / as_given",
++        "split_skip_if_fits": "模型能装进一张卡时只跑单卡（split_skip_if_fits）",
++        "vram_elastic": "弹性显存分段（vram_elastic），可在请求间借出显存",
++        "prompt_cache_spread": "检查点从对话末尾往回分散保留（--prompt-cache-spread）",
++        "vision_max_tokens": "每张图最多多少视觉 token（vision.max_tokens，默认 1024）",
++        "vision_min_tokens": "每张图最少多少视觉 token（vision.min_tokens）",
++        "max_tokens": "顶层 max_tokens：请求不传输出上限时的默认上限",
++        "temperature": "采样温度（sampling.temperature），不写用模型卡默认",
++        "top_p": "核采样（sampling.top_p，0–1），不写用模型卡默认",
++        "top_k": "只从最高概率的 K 个 token 采样（sampling.top_k，1–64）",
++        "min_p": "相对最高概率的最低保留阈值（sampling.min_p，0–1）",
++        "mcp_timeout_s": "单次 MCP 工具调用超时秒（mcp.timeout_s，默认 60）",
++        "mcp_max_rounds": "一次回答最多连续工具轮数（mcp.max_rounds，默认 8）",
++        "mcp_max_result_chars": "单条工具结果最多保留字符数（mcp.max_result_chars，默认 20000）",
++        "reasoning_budget_tokens": "每个请求思考上限 token（顶层 reasoning_budget_tokens，0/空=不限）",
++        "effort_position": "推理强度放哪（effort_position）：end 放末尾系统轮",
++        "anthropic_thinking": "Anthropic 请求未要求思考时：model 按模型默认，on_request 不思考",
++        "fit_max_tokens": "输出上限超出剩余上下文时自动缩短（fit_max_tokens，默认 on）",
++        "lazy_load": "启动时不加载模型，首次请求才加载（lazy_load）",
++        "idle_unload_s": "多久无请求后卸载模型（idle_unload_s，秒；0=不卸载）",
++        "engine_silence_s": "引擎多久无输出判卡死（engine_silence_s，默认 300 秒）",
++        "api_monitor": "保留最近 100 次请求记录供 /api-monitor 查看（api_monitor）",
++        "aliases": "客户端可用的其它模型名（aliases，逗号分隔）",
++        "max_queue": "槽位全满后最多排队请求数（max_queue，0–4096）",
++        "queue_timeout": "排队等待首个引擎响应上限秒数（queue_timeout，需配最大排队数）",
+     },
+ }
+ 
+@@ -1072,7 +1428,7 @@
+ 
+ 
+ #: ModelScope 只对浏览器 UA 正常响应（非浏览器 UA 会一直挂起），其余源沿用启动器标识
+-UA_DEFAULT = "StrataDeck/2.1.0"
++UA_DEFAULT = "StrataDeck/2.2.0"
+ UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+ 
+@@ -1627,6 +1983,268 @@
+         user_args.extend([flag, str(value)])
+ 
+ 
++def _is_unset_val(v) -> bool:
++    return str(v if v is not None else "").strip() in UNSET_WORDS
++
++
++def _to_int(v):
++    try:
++        return int(str(v).strip())
++    except (TypeError, ValueError):
++        return None
++
++
++def _to_num(v):
++    try:
++        return float(str(v).strip())
++    except (TypeError, ValueError):
++        return None
++
++
++def _strip_bare(items: list, flags) -> list:
++    fs = {flags} if isinstance(flags, str) else set(flags)
++    return [str(x) for x in items if str(x) not in fs]
++
++
++def _set_user_flag(args: list, user_args: list, flag: str, value: str) -> None:
++    """2.2.0：参数显式写入 args 与 user_args（Terminal 合并 user_args 时保留用户值）。"""
++    args[:] = _list_remove_flag(args, flag)
++    user_args[:] = _list_remove_flag(user_args, flag)
++    args.extend([flag, str(value)])
++    user_args.extend([flag, str(value)])
++
++
++def _clear_param(cfg: dict, args: list, user_args: list, pdef) -> None:
++    """2.2.0：参数被清空时，把启动器写入过的值从配置/参数里撤掉（恢复模板默认）。"""
++    _key, _l, _h, _k, _c, flag, cfg_key, _g, _a, mode = pdef
++    if mode in ("arg", "user"):
++        if flag:
++            args[:] = _list_remove_flag(args, flag)
++            user_args[:] = _list_remove_flag(user_args, flag)
++    elif mode == "flag_switch":
++        if flag:
++            args[:] = _strip_bare(args, flag)
++            user_args[:] = _strip_bare(user_args, flag)
++    elif mode == "neg_switch":
++        if flag:
++            args[:] = _strip_bare(args, flag)
++    elif mode == "resident_experts":
++        args[:] = _strip_bare(args, ("--resident-experts", "--no-resident-experts"))
++    elif mode == "hy4_drafting":
++        cfg.pop("drafting", None)
++    elif mode in ("cfg", "cfg_int", "cfg_num", "cfg_bool", "cfg_list"):
++        if cfg_key:
++            cfg.pop(cfg_key, None)
++    elif mode == "sampling":
++        s = cfg.get("sampling")
++        if isinstance(s, dict):
++            s.pop(cfg_key or _key, None)
++            if not s:
++                cfg.pop("sampling", None)
++    elif mode in ("vision_max", "vision_min"):
++        vs = cfg.get("vision")
++        if isinstance(vs, dict) and cfg_key:
++            vs.pop(cfg_key, None)
++    elif mode == "mcp":
++        m = cfg.get("mcp")
++        if isinstance(m, dict) and cfg_key:
++            m.pop(cfg_key, None)
++            if not m:
++                cfg.pop("mcp", None)
++    elif mode in ("env", "env_bool"):
++        ev = cfg.get("env")
++        if isinstance(ev, dict) and flag:
++            ev.pop(flag, None)
++            if not ev:
++                cfg.pop("env", None)
++
++
++def _apply_managed_param(cfg: dict, args: list, user_args: list, pdef, raw: str, present: bool) -> None:
++    """2.2.0：按参数定义的 mode 写入 run config / 引擎 args / env。"""
++    key, _l, _h, kind, _c, flag, cfg_key, _g, _a, mode = pdef
++    if not mode:
++        mode = "arg" if flag else ("cfg" if cfg_key else "")
++    if _is_unset_val(raw):
++        if present:
++            _clear_param(cfg, args, user_args, pdef)
++        return
++    v = str(raw).strip()
++    if mode == "arg":
++        if flag:
++            _apply_flag_with_user(args, user_args, flag, v)
++    elif mode == "user":
++        if flag:
++            _set_user_flag(args, user_args, flag, v)
++    elif mode == "cfg":
++        if cfg_key:
++            cfg[cfg_key] = v
++    elif mode == "cfg_int":
++        n = _to_int(v)
++        if cfg_key and n is not None:
++            cfg[cfg_key] = n
++    elif mode == "cfg_num":
++        n = _to_num(v)
++        if cfg_key and n is not None:
++            cfg[cfg_key] = n
++    elif mode == "cfg_bool":
++        if cfg_key:
++            low = v.lower()
++            if low in ("on", "yes", "1", "true"):
++                cfg[cfg_key] = True
++            elif low in ("off", "no", "0", "false"):
++                cfg[cfg_key] = False
++    elif mode == "cfg_list":
++        if cfg_key:
++            items = [x.strip() for x in re.split(r"[,，;；]", v) if x.strip()]
++            if items:
++                cfg[cfg_key] = items
++    elif mode == "sampling":
++        sub = cfg_key or key
++        if kind == "int":
++            val = _to_int(v)
++        else:
++            val = _to_num(v)
++        if val is None:
++            return
++        s = cfg.get("sampling")
++        if not isinstance(s, dict):
++            s = {}
++            cfg["sampling"] = s
++        s[sub] = val
++    elif mode in ("vision_max", "vision_min"):
++        vs = cfg.get("vision")
++        n = _to_int(v)
++        if isinstance(vs, dict) and n is not None and n > 0:
++            vs[cfg_key] = n
++    elif mode == "mcp":
++        n = _to_int(v)
++        if cfg_key and n is not None and n > 0:
++            m = cfg.get("mcp")
++            if not isinstance(m, dict):
++                m = {}
++                cfg["mcp"] = m
++            m[cfg_key] = n
++    elif mode in ("env", "env_bool"):
++        if not flag:
++            return
++        val = v
++        if mode == "env_bool":
++            low = v.lower()
++            val = "1" if low in ("on", "yes", "1", "true") else (
++                "0" if low in ("off", "no", "0", "false") else "")
++        if not val:
++            return
++        ev = cfg.get("env")
++        if not isinstance(ev, dict):
++            ev = {}
++            cfg["env"] = ev
++        ev[flag] = val
++    elif mode == "flag_switch":
++        if not flag:
++            return
++        low = v.lower()
++        args[:] = _strip_bare(args, flag)
++        user_args[:] = _strip_bare(user_args, flag)
++        if low in ("on", "yes", "1", "true"):
++            args.append(flag)
++    elif mode == "neg_switch":
++        if not flag:
++            return
++        low = v.lower()
++        args[:] = _strip_bare(args, flag)
++        if low in ("off", "no", "0", "false"):
++            args.append(flag)
++    elif mode == "resident_experts":
++        low = v.lower()
++        args[:] = _strip_bare(args, ("--resident-experts", "--no-resident-experts"))
++        if low in ("on", "yes", "1", "true"):
++            args.append("--resident-experts")
++        elif low in ("off", "no", "0", "false"):
++            args.append("--no-resident-experts")
++    elif mode == "hy4_drafting":
++        low = v.lower()
++        if low in ("off", "no", "0", "false"):
++            cfg["drafting"] = "off"
++        elif low in ("on", "yes", "1", "true", "auto", "dfly"):
++            cfg["drafting"] = "dfly"
++
++
++def _read_param_from_cfg(cfg: dict, args: list, pdef):
++    """2.2.0：从 run config / args 反解一个参数值（用于导入模板）；无则返回 None。"""
++    key, _l, _h, kind, _c, flag, cfg_key, _g, _a, mode = pdef
++    if not mode:
++        mode = "arg" if flag else ("cfg" if cfg_key else "")
++    if mode == "special":
++        return None
++    if mode in ("arg", "user"):
++        return extract_flag(args, flag) if flag else None
++    if mode == "flag_switch":
++        return "on" if flag and flag in args else None
++    if mode == "neg_switch":
++        return "off" if flag and flag in args else None
++    if mode == "resident_experts":
++        if "--resident-experts" in args:
++            return "on"
++        if "--no-resident-experts" in args:
++            return "off"
++        return None
++    if mode == "hy4_drafting":
++        d = str(cfg.get("drafting") or "").strip().lower()
++        if d == "off":
++            return "off"
++        if d:
++            return "on"
++        return None
++    if mode in ("cfg_int", "cfg_num"):
++        v = cfg.get(cfg_key)
++        return str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
++    if mode == "cfg_bool":
++        v = cfg.get(cfg_key)
++        return ("on" if v else "off") if isinstance(v, bool) else None
++    if mode == "cfg_list":
++        v = cfg.get(cfg_key)
++        return ", ".join(str(x) for x in v) if isinstance(v, list) and v else None
++    if mode == "cfg":
++        v = cfg.get(cfg_key)
++        return str(v) if v not in (None, "") else None
++    if mode == "sampling":
++        s = cfg.get("sampling")
++        v = s.get(cfg_key or key) if isinstance(s, dict) else None
++        return str(v) if v is not None else None
++    if mode in ("vision_max", "vision_min"):
++        vs = cfg.get("vision")
++        v = vs.get(cfg_key) if isinstance(vs, dict) else None
++        return str(v) if v is not None else None
++    if mode == "mcp":
++        m = cfg.get("mcp")
++        v = m.get(cfg_key) if isinstance(m, dict) else None
++        return str(v) if v is not None else None
++    if mode == "env":
++        ev = cfg.get("env")
++        v = ev.get(flag) if isinstance(ev, dict) else None
++        return str(v) if v not in (None, "") else None
++    if mode == "env_bool":
++        ev = cfg.get("env")
++        v = ev.get(flag) if isinstance(ev, dict) else None
++        if v is None:
++            return None
++        low = str(v).strip().lower()
++        return "on" if low in ("1", "on", "true", "yes") else (
++            "off" if low in ("0", "off", "false", "no") else None)
++    return None
++
++
++def _read_adv_params(cfg: dict, args: list, family: str, params: dict, skip=()) -> None:
++    skip = set(skip or ()) | set(params.keys())
++    for pdef in family_param_defs(family):
++        key = pdef[0]
++        if key in skip:
++            continue
++        val = _read_param_from_cfg(cfg, args, pdef)
++        if val not in (None, ""):
++            params[key] = str(val)
++
++
+ def _build_run_config_other(profile: dict, cfg: dict, family: str, engine_log: Path | None) -> dict:
+     """1.8.3：非 Qwen4 家族（hy4 / dsv41 / 主引擎）只覆盖该家族参数表里列出的参数，其余完全沿用模板。"""
+     args = list(cfg.get("args") or [])
+@@ -1662,17 +2280,40 @@
+             cfg[mkey] = v
+     if (paths.get("tokenizer") or "").strip():
+         cfg["tokenizer"] = paths["tokenizer"].strip()
+-    for key, _label, _hint, _kind, _choices, flag, cfg_key in family_param_defs(family):
+-        v = str(params.get(key, "")).strip()
+-        if not v:
++    for pdef in family_param_defs(family):
++        key, _label, _hint, _kind, _choices, flag, cfg_key, _group, _adv, mode = pdef
++        raw = str(params.get(key, "")).strip()
++        present = key in params
++        # 2.2.0：视觉设备 auto/清空 = 撤掉启动器写入的 --vision-mode 与 cfg 键，回到引擎默认
++        if key == "vision_mode":
++            vlow = raw.strip().lower()
++            if vlow in ("", "auto"):
++                if present or vlow == "auto":
++                    args[:] = _list_remove_flag(args, "--vision-mode")
++                    user_args[:] = _list_remove_flag(user_args, "--vision-mode")
++                    cfg.pop("vision_mode", None)
++                    cfg.pop("dsv41_vision_device", None)
++                continue
++            v = raw
++            if family == "hy4":
++                if "--vision-shard" in args or "--vision" in args:
++                    _apply_flag_with_user(args, user_args, "--vision-mode", v)
++                    cfg["vision_mode"] = v
++            elif family == "dsv41":
++                if "--mmproj" in args or "dsv41_mmproj" in cfg or "--vision-mode" in args:
++                    _apply_flag_with_user(args, user_args, "--vision-mode", v)
++                if "--mmproj" in args or "dsv41_mmproj" in cfg:
++                    cfg["dsv41_vision_device"] = v
+             continue
+-        if key == "max_context":
+-            v = parse_ctx(v)
++        # 2.2.0：Hy4 KV（auto/清空 = 撤掉 flag 与语义键，fp16 引擎默认）
+         if key == "kv" and family == "hy4":
+-            # Hy4.1：官方顶层 cfg["kv"] 存语义值（fp16/int8），args 里才是引擎写法（int8 -> q8_0，
+-            # fp16 -> f16，且 fp16 仅在引擎 caps 有 kv_q8 时写）。args 已有 --kv 才替换；没有时
+-            # 仅 int8 需要追加（fp16 是引擎默认，不凭空加 flag）。
+-            kv_sem = str(params.get(key, "")).strip().lower()
++            kv_sem = raw.strip().lower()
++            if kv_sem in ("", "auto"):
++                if present or kv_sem == "auto":
++                    args[:] = _list_remove_flag(args, "--kv")
++                    user_args[:] = _list_remove_flag(user_args, "--kv")
++                    cfg.pop("kv", None)
++                continue
+             if kv_sem in ("int8", "fp16"):
+                 cfg["kv"] = kv_sem
+             if "--kv" in args:
+@@ -1681,26 +2322,34 @@
+             elif kv_sem == "int8":
+                 _apply_flag_with_user(args, user_args, "--kv", "q8_0")
+             continue
++        # 2.2.0：Hy4 KV 常驻（auto/清空 = 撤掉 --kv-resident 与 cfg 键）
++        if key == "kv_resident" and family == "hy4":
++            if raw.strip().lower() in ("", "auto"):
++                if present or raw.strip().lower() == "auto":
++                    args[:] = _list_remove_flag(args, "--kv-resident")
++                    user_args[:] = _list_remove_flag(user_args, "--kv-resident")
++                    cfg.pop("kv_resident", None)
++                continue
++            _apply_flag_with_user(args, user_args, "--kv-resident", raw)
++            try:
++                cfg["kv_resident"] = int(raw)
++            except ValueError:
++                pass
++            continue
++        if not raw and (not mode or mode == "special"):
++            continue
++        if not raw and not present:
++            continue
++        if key == "max_context":
++            v = parse_ctx(raw) if raw else ""
++        else:
++            v = raw
+         if key == "port":
+             try:
+                 cfg["port"] = int(v)
+             except ValueError:
+                 cfg["port"] = 8080
+             continue
+-        if key == "vision_mode":
+-            # 视觉设备（hy4: --vision-mode / cfg.vision_mode；dsv41: --vision-mode / dsv41_vision_device）
+-            # 只有模板确实带视觉投影时才写，避免给纯文本配置凭空加 flag（引擎不认会报错）。
+-            if family == "hy4":
+-                if "--vision-shard" in args or "--vision" in args:
+-                    if "--vision-mode" in args:
+-                        _apply_flag_with_user(args, user_args, "--vision-mode", v)
+-                    cfg["vision_mode"] = v
+-            elif family == "dsv41":
+-                if "--vision-mode" in args:
+-                    _apply_flag_with_user(args, user_args, "--vision-mode", v)
+-                if "--mmproj" in args or "dsv41_mmproj" in cfg:
+-                    cfg["dsv41_vision_device"] = v
+-            continue
+         if key == "dspark":
+             # DeepSeek DSpark-3 草稿器：off 时由 dsv41_kind 剥掉 --dspark-gguf 并强制 --dspark off；
+             # auto 恢复启用（模板原本带 --dspark-gguf 的话把开关值改为 auto）。
+@@ -1712,19 +2361,21 @@
+                 elif v_low == "auto" and ("--dspark-gguf" in args or "dsv41_dspark" in cfg):
+                     args += ["--dspark", "auto"]
+             continue
+-        if key == "kv_resident" and family == "hy4":
+-            _apply_flag_with_user(args, user_args, "--kv-resident", v)
+-            try:
+-                cfg["kv_resident"] = int(v)
+-            except ValueError:
+-                pass
+-            continue
+         if key == "parallel" and not flag:
+-            # 主引擎并发写配置键 parallel（整数），不是 CLI flag。
+-            try:
+-                cfg["parallel"] = int(v)
+-            except ValueError:
+-                pass
++            # 主引擎 / Hy4 并发写配置键 parallel（整数），不是 CLI flag；清空时删键。
++            if v and not _is_unset_val(v):
++                try:
++                    cfg["parallel"] = int(v)
++                except ValueError:
++                    pass
++            elif present:
++                cfg.pop("parallel", None)
++            continue
++        if mode == "special":
++            continue
++        if mode:
++            # 2.2.0：新增高级参数统一按 mode 写入（args/user_args/cfg/env/vision/sampling/mcp）
++            _apply_managed_param(cfg, args, user_args, pdef, raw, present)
+             continue
+         if flag:
+             _apply_flag_with_user(args, user_args, flag, v)
+@@ -1793,16 +2444,25 @@
+     if ("q8_0" in engram_mode) and ple_hires and Path(ple_hires).is_file():
+         set_flag(args, "--ple-gguf", ple_hires)
+ 
+-    for key, _label, _hint, _kind, _choices, flag, cfg_key in PARAMS:
+-        if key in ("prefill", "spec"):
+-            continue                                  # 单独处理（写 user_args）
+-        v = str(params.get(key, "")).strip()
+-        if not v:
++    _qwen4_special = {"port", "prefill", "spec", "mtp_spec", "engram", "vision",
++                      "vision_max_tokens", "vision_min_tokens", "drafting",
++                      "memory_guard", "gpus_asked", "gpu", "resident_headroom"}
++    for pdef in PARAMS:
++        key, _label, _hint, _kind, _choices, flag, cfg_key, _group, _adv, mode = pdef
++        if key in _qwen4_special:
++            continue                                  # 单独处理（user_args / vision / 布尔转换等）
++        raw = str(params.get(key, "")).strip()
++        present = key in params
++        if mode:
++            # 2.2.0：并行 / 高级参数按 mode 写入（清空时撤掉启动器写入的值）
++            _apply_managed_param(cfg, args, user_args, pdef, raw, present)
++            continue
++        if not raw:
+             continue
+         if flag:
+-            set_flag(args, flag, v)
++            set_flag(args, flag, raw)
+         elif cfg_key and cfg_key != "port":
+-            cfg[cfg_key] = v
++            cfg[cfg_key] = raw
+     # 预填充：auto = 终端/引擎按显存自动选块；数字 = 固定块大小（进 user_args，终端不再改写）
+     pf = str(params.get("prefill", "")).strip()
+     user_args = _list_remove_flag(user_args, "--prefill")
+@@ -1834,13 +2494,19 @@
+         if vexe:
+             # 1.8.3：on（GPU 动态）→ vision.gpu=True，Terminal 0.2.48 会自动启用弹性 GPU 视觉
+             # （12GB 卡临时挪专家→GPU 编码→立刻释放，0 MiB 常驻）；on/on（CPU）→ 维持 CPU 读图。
+-            cfg["vision"] = {
++            # 2.2.0：视觉最大/最小 token 可由高级参数覆盖（默认 1024）。
++            _vt = _to_int(str(params.get("vision_max_tokens", "")).strip())
++            _vmin = _to_int(str(params.get("vision_min_tokens", "")).strip())
++            _vsec = {
+                 "exe": vexe,
+                 "mmproj": mmproj,
+                 "model": (paths.get("native") or "").strip(),
+                 "gpu": bool(vision_gpu),
+-                "max_tokens": VISION_MAX_TOKENS,
++                "max_tokens": _vt if _vt and _vt > 0 else VISION_MAX_TOKENS,
+             }
++            if _vmin and _vmin > 0:
++                _vsec["min_tokens"] = _vmin
++            cfg["vision"] = _vsec
+             if "--vision" not in args:
+                 args.append("--vision")
+         else:
+@@ -2033,6 +2699,8 @@
+             params["parallel"] = str(par)
+     params["base_model"] = str(cfg.get("base_model") or cfg.get("hy4_gguf_build") or cfg.get("model_name") or "")
+     params["model_name"] = str(cfg.get("model_name") or "")
++    # 2.2.0：把高级 / 新增参数也反解出来（args / cfg / env / vision / sampling / mcp）
++    _read_adv_params(cfg, args, family, params)
+     return {
+         "name": display_name or str(cfg.get("display_name") or cfg.get("model_name") or cfg_path.stem),
+         "config": str(cfg_path),
+@@ -2122,6 +2790,8 @@
+         params["drafting"] = "mtp"
+     params["base_model"] = str(cfg.get("base_model") or "UD-IQ4_XS")
+     params["model_name"] = str(cfg.get("model_name") or "")
++    # 2.2.0：反解新增高级参数（并行 / 草稿细节 / 服务 / 采样 / 视觉 token / 缓存 / MCP）
++    _read_adv_params(cfg, args, "qwen4", params)
+     return {
+         "name": display_name or str(cfg.get("display_name") or cfg.get("model_name") or Path(cfg_path).stem),
+         "config": str(cfg_path),
+@@ -2565,16 +3235,27 @@
+                 self.scan_row.pack_forget()
+ 
+     def _sync_drafter_fields(self):
+-        """草稿器为 dflash2 时 MTP 草稿深度不参与启动（MTP 层不加载），输入框置灰提示；MTP/其它模式恢复可编辑，行为不变。
++        """2.2.0：Qwen4 按草稿器模式互斥启用/置灰两个草稿深度：
++        dflash2 → 只启用「DFlash2 草稿深度」；mtp → 只启用「MTP 草稿深度」；auto/off → 两个都置灰。
+         1.8.2：切到 dflash2 且 .pack 路径为空/不存在时，自动扫描默认位置（runtime\\models\\dflash2）填入。"""
+-        ent = getattr(self, "mtp_spec_entry", None)
++        if getattr(self, "_params_family", "qwen4") != "qwen4":
++            return
+         var = getattr(self, "param_vars", {}).get("drafting")
+-        if ent is None or var is None:
++        if var is None:
+             return
+         try:
+-            is_df2 = str(var.get() or "").strip().lower() == "dflash2"
+-            if is_df2:
+-                ent.configure(state="disabled", text_color=self.c["muted"])
++            mode = str(var.get() or "").strip().lower()
++            spec_ent = getattr(self, "spec_entry", None)
++            mtp_ent = getattr(self, "mtp_spec_entry", None)
++            for ent, enabled in ((spec_ent, mode == "dflash2"), (mtp_ent, mode == "mtp")):
++                if ent is None:
++                    continue
++                try:
++                    ent.configure(state="normal" if enabled else "disabled",
++                                  text_color=self.c["text"] if enabled else self.c["muted"])
++                except Exception:
++                    pass
++            if mode == "dflash2":
+                 pv = getattr(self, "path_vars", {}).get("dflash2")
+                 if pv is not None:
+                     cur = (pv.get() or "").strip()
+@@ -2586,8 +3267,6 @@
+                         if auto is not None:
+                             pv.set(str(auto))
+                             self._append(f"[DFlash2] 自动找到草稿器并填入路径：{auto}\n")
+-            else:
+-                ent.configure(state="normal", text_color=self.c["text"])
+         except Exception:
+             pass
+ 
+@@ -2596,8 +3275,20 @@
+         wrap = ctk.CTkScrollableFrame(parent, fg_color="transparent")
+         wrap.pack(fill="both", expand=True, padx=10, pady=12)
+ 
+-        ctk.CTkLabel(wrap, text="运行参数（留空则沿用模板默认值）", font=self.f_label,
+-                     text_color=c["accent"], anchor="w").pack(anchor="w", pady=(0, 6))
++        head = ctk.CTkFrame(wrap, fg_color="transparent")
++        head.pack(fill="x", pady=(0, 6))
++        ctk.CTkLabel(head, text="运行参数（留空或 auto 均沿用模板/引擎默认值）", font=self.f_label,
++                     text_color=c["accent"], anchor="w").pack(side="left")
++        # 2.2.0：高级参数开关——关闭只显示常用参数，打开显示该家族全部参数；状态记在 settings.json
++        self.adv_var = tk.StringVar(value="on" if self.settings.get("show_adv") else "off")
++        self.adv_switch = ctk.CTkSwitch(head, text="高级参数", variable=self.adv_var,
++                                        onvalue="on", offvalue="off", font=self.f_small,
++                                        text_color=c["text"], progress_color=c["accent"],
++                                        fg_color=c["border"], button_color=c["text"],
++                                        command=self._toggle_adv_params)
++        self.adv_switch.pack(side="right")
++        self.adv_count_lb = ctk.CTkLabel(head, text="", font=self.f_small, text_color=c["muted"], anchor="e")
++        self.adv_count_lb.pack(side="right", padx=(0, 10))
+         ctk.CTkFrame(wrap, fg_color=c["border"], height=1, corner_radius=0).pack(fill="x")
+ 
+         self.params_family_lb = ctk.CTkLabel(wrap, text="", font=self.f_small,
+@@ -2610,12 +3301,33 @@
+         self.params_left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+         self.params_right = ctk.CTkFrame(grid, fg_color=c["card2"], corner_radius=10)
+         self.params_right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+-        grid.columnconfigure(0, weight=1)
+-        grid.columnconfigure(1, weight=1)
++        grid.columnconfigure(0, weight=1, uniform="params_col")
++        grid.columnconfigure(1, weight=1, uniform="params_col")
+         self._params_family = ""
+         self._param_defs = list(PARAMS)
++        self._adv_widgets = []
++        self._param_map = {}
+         self._render_params_for_family("qwen4")
+ 
++    def _toggle_adv_params(self):
++        """2.2.0：显示/隐藏高级参数行（不重建控件，保留已填的值）。"""
++        show = (self.adv_var.get() == "on")
++        self.settings["show_adv"] = bool(show)
++        try:
++            save_settings(self.settings)
++        except Exception:
++            pass
++        self._adv_shown = show
++        for w, kw in getattr(self, "_adv_widgets", []):
++            try:
++                if show:
++                    w.pack(**kw)
++                else:
++                    w.pack_forget()
++            except Exception:
++                pass
++        self._show_tip("")
++
+     def _show_tip(self, text: str):
+         """2.0.1：鼠标悬浮参数项时，在窗口底部中央显示浮窗提示（样式同 BasaltDeck）。"""
+         try:
+@@ -2645,7 +3357,7 @@
+                 pass
+ 
+     def _render_params_for_family(self, family: str):
+-        """1.8.3：按模型家族重建运行参数控件（Qwen4 原表；Hy4.1 / DeepSeek / 主引擎各自适用表，互不影响）。"""
++        """1.8.3/2.2.0：按模型家族重建运行参数控件（常用优先显示；高级参数随开关展开）。"""
+         if not hasattr(self, "params_left") or not hasattr(self, "params_right"):
+             return
+         family = family if family in PARAM_SETS else "qwen4"
+@@ -2658,70 +3370,111 @@
+                 w.destroy()
+         self.param_vars = {}
+         self.mtp_spec_entry = None
++        self.spec_entry = None
+         defs = family_param_defs(family)
+         self._param_defs = defs
++        self._param_map = {p[0]: p for p in defs}
+         self._params_family = family
+-        int_params = [p for p in defs if p[3] == "int"]
+-        combo_params = [p for p in defs if p[3] in ("combo", "combo_edit")]
++        self._adv_widgets = []
++        show_adv = (self.adv_var.get() == "on") if hasattr(self, "adv_var") else bool(self.settings.get("show_adv"))
++        self._adv_shown = show_adv
++        n_common = sum(1 for p in defs if not p[8])
++        n_adv = len(defs) - n_common
++        if hasattr(self, "adv_count_lb"):
++            self.adv_count_lb.configure(text=f"常用 {n_common} 项 · 高级 {n_adv} 项")
+         if hasattr(self, "params_family_lb"):
+             extra = "" if family == "qwen4" else "；未列出的项沿用官方模板"
+             self.params_family_lb.configure(
+-                text=f"当前模型家族：{family_display(family)} · 只显示该家族适用的参数（切换上方模型自动切换{extra}）")
+-        ctk.CTkLabel(self.params_left, text="数值参数", font=self.f_small, text_color=c["muted"],
+-                     anchor="w").pack(anchor="w", padx=14, pady=(10, 2))
+-        for key, label, hint, _kind, _choices, _flag, _cfg in int_params:
++                text=f"当前模型家族：{family_display(family)} · 默认显示常用 {n_common} 项，"
++                     f"打开“高级参数”可看全部 {len(defs)} 项（切换上方模型自动切换{extra}）")
++
++        num_kinds = ("int", "num")
++        opt_kinds = ("combo", "combo_edit")
++
++        def _make_row(parent_frame, p, is_adv):
++            key, label, hint, kind, choices, _flag, _cfg, _group, _a, _mode = p
+             tip = param_tip(family, key, hint)
+-            row = ctk.CTkFrame(self.params_left, fg_color="transparent")
+-            row.pack(fill="x", padx=14, pady=4)
+-            lb = ctk.CTkLabel(row, text=label, width=104, anchor="w", font=self.f_label,
++            row = ctk.CTkFrame(parent_frame, fg_color="transparent")
++            lb = ctk.CTkLabel(row, text=label, width=118, anchor="w", font=self.f_label,
+                               text_color=c["text"])
+             lb.pack(side="left")
+             var = tk.StringVar()
+             self.param_vars[key] = var
+-            if key == "max_context":
+-                widget = ctk.CTkComboBox(row, variable=var, values=MAX_CONTEXT_PRESETS, width=120, height=34,
+-                                         corner_radius=8, font=self.f_label, fg_color=c["field"],
+-                                         border_color=c["border"], button_color=c["accent"],
+-                                         button_hover_color=c["accent_hover"], text_color=c["text"],
+-                                         dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
+-                                         dropdown_hover_color=c["btn_ghost_hover"])
+-                widget.pack(side="left", padx=(0, 8))
++            if kind in num_kinds:
++                if key == "max_context":
++                    widget = ctk.CTkComboBox(row, variable=var, values=MAX_CONTEXT_PRESETS, width=120, height=34,
++                                             corner_radius=8, font=self.f_label, fg_color=c["field"],
++                                             border_color=c["border"], button_color=c["accent"],
++                                             button_hover_color=c["accent_hover"], text_color=c["text"],
++                                             dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
++                                             dropdown_hover_color=c["btn_ghost_hover"])
++                    widget.pack(side="left", padx=(0, 8))
++                else:
++                    widget = self._entry(row, var)
++                    widget.pack(side="left", padx=(0, 8))
++                    if key == "mtp_spec":
++                        self.mtp_spec_entry = widget
++                    elif key == "spec" and family == "qwen4":
++                        self.spec_entry = widget
++                # 行内说明截断（完整说明在底部悬浮提示里），避免把两列撑出窗口
++                shown_hint = hint if len(hint) <= 26 else hint[:24] + "…"
++                hint_lb = ctk.CTkLabel(row, text=shown_hint, font=self.f_small, text_color=c["muted"])
++                hint_lb.pack(side="left")
++                self._bind_tip((row, lb, widget, hint_lb), tip)
+             else:
+-                ent = self._entry(row, var)
+-                ent.pack(side="left", padx=(0, 8))
+-                widget = ent
+-                if key == "mtp_spec":
+-                    self.mtp_spec_entry = ent
+-            hint_lb = ctk.CTkLabel(row, text=hint, font=self.f_small, text_color=c["muted"])
+-            hint_lb.pack(side="left")
+-            self._bind_tip((row, lb, widget, hint_lb), tip)
+-        ctk.CTkLabel(self.params_right, text="选项参数", font=self.f_small, text_color=c["muted"],
+-                     anchor="w").pack(anchor="w", padx=14, pady=(10, 2))
+-        for key, label, hint, kind, choices, _flag, _cfg in combo_params:
+-            tip = param_tip(family, key, hint)
+-            row = ctk.CTkFrame(self.params_right, fg_color="transparent")
+-            row.pack(fill="x", padx=14, pady=4)
+-            lb = ctk.CTkLabel(row, text=label, width=104, anchor="w", font=self.f_label,
+-                              text_color=c["text"])
+-            lb.pack(side="left")
+-            var = tk.StringVar()
+-            self.param_vars[key] = var
+-            if kind == "combo_edit":
+-                # 可编辑下拉：可选预设，也可直接手输自定义值（如预填充 4096 / 8192）
+-                widget = ctk.CTkComboBox(row, variable=var, values=list(choices or []), width=140, height=34,
+-                                         corner_radius=8, font=self.f_label, fg_color=c["field"],
+-                                         border_color=c["border"], button_color=c["accent"],
+-                                         button_hover_color=c["accent_hover"], text_color=c["text"],
+-                                         dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
+-                                         dropdown_hover_color=c["btn_ghost_hover"])
+-                widget.pack(side="left")
++                if kind == "combo_edit":
++                    # 可编辑下拉：可选预设，也可直接手输自定义值
++                    widget = ctk.CTkComboBox(row, variable=var, values=list(choices or [""]), width=140, height=34,
++                                             corner_radius=8, font=self.f_label, fg_color=c["field"],
++                                             border_color=c["border"], button_color=c["accent"],
++                                             button_hover_color=c["accent_hover"], text_color=c["text"],
++                                             dropdown_fg_color=c["field"], dropdown_text_color=c["text"],
++                                             dropdown_hover_color=c["btn_ghost_hover"])
++                    widget.pack(side="left")
++                else:
++                    widget = ctk.CTkOptionMenu(row, variable=var, values=list(choices or []), width=140, height=34,
++                                               corner_radius=8, font=self.f_label, fg_color=c["field"],
++                                               button_color=c["accent"], button_hover_color=c["accent_hover"],
++                                               text_color=c["text"])
++                    widget.pack(side="left")
++                self._bind_tip((row, lb, widget), tip)
++            kw = dict(fill="x", padx=14, pady=2)
++            if is_adv:
++                if show_adv:
++                    row.pack(**kw)
++                self._adv_widgets.append((row, kw))
++            else:
++                row.pack(**kw)
++
++        def _group_label(parent_frame, text, color_key, is_adv):
++            lab = ctk.CTkLabel(parent_frame, text=text, font=self.f_small,
++                               text_color=c[color_key], anchor="w")
++            kw = dict(fill="x", padx=14, pady=(4, 0))
++            if is_adv:
++                if show_adv:
++                    lab.pack(**kw)
++                self._adv_widgets.append((lab, kw))
+             else:
+-                widget = ctk.CTkOptionMenu(row, variable=var, values=choices, width=140, height=34,
+-                                           corner_radius=8, font=self.f_label, fg_color=c["field"],
+-                                           button_color=c["accent"], button_hover_color=c["accent_hover"],
+-                                           text_color=c["text"])
+-                widget.pack(side="left")
+-            self._bind_tip((row, lb, widget), tip)
++                lab.pack(**kw)
++
++        for col_frame, col_title, kinds in ((self.params_left, "数值参数", num_kinds),
++                                            (self.params_right, "选项参数", opt_kinds)):
++            ctk.CTkLabel(col_frame, text=col_title, font=self.f_small, text_color=c["muted"],
++                         anchor="w").pack(anchor="w", padx=14, pady=(6, 0))
++            col_defs = [p for p in defs if p[3] in kinds]
++            for is_adv in (False, True):
++                items = [p for p in col_defs if bool(p[8]) == is_adv]
++                if not items:
++                    continue
++                if is_adv:
++                    _group_label(col_frame, "高级参数", "accent", True)
++                last_group = None
++                for p in items:
++                    g = PARAM_GROUPS.get(p[7], p[7] or "其它")
++                    if g != last_group:
++                        _group_label(col_frame, g, "muted", is_adv)
++                        last_group = g
++                    _make_row(col_frame, p, is_adv)
+         if "drafting" in self.param_vars:
+             self.param_vars["drafting"].trace_add("write", lambda *_: self._sync_drafter_fields())
+         self._sync_drafter_fields()
+@@ -3237,6 +3990,7 @@
+             self.model_name_var.set(pparams.get("model_name", ""))
+         for k in self.path_vars:
+             self.path_vars[k].set((p.get("paths", {}).get(k) or ""))
++        pmap = getattr(self, "_param_map", {}) or {}
+         for k in self.param_vars:
+             default = _BASE_PARAMS.get(k, "") if fam == "qwen4" else ""
+             val = pparams.get(k, default)
+@@ -3244,6 +3998,9 @@
+                 val = fmt_ctx(val)
+             elif k == "vision" and str(val).strip().lower() == "on":
+                 val = VISION_CPU_LABEL      # 旧配置的 on 语义 = CPU 读图，保持不变
++            # 2.2.0：未填参数统一显示 auto（逻辑上 auto 与留空都=自动/引擎默认）
++            if not str(val).strip():
++                val = SW_DEFAULT
+             self.param_vars[k].set(str(val))
+         self._refresh_engram_candidates()
+         self._sync_drafter_fields()
+@@ -3276,8 +4033,18 @@
+         p["paths"] = paths
+         # 1.8.3：只更新当前家族参数页上的字段，其它家族的键原样保留（切换模型不丢参数）
+         params = dict(p.get("params") or {})
++        _auto_value_keys = {"prefill", "drafting", "expert_cache", "dspark"}
+         for k, v in self.param_vars.items():
+-            params[k] = v.get().strip()
++            val = v.get().strip()
++            if val == SW_DEFAULT:
++                if k in _auto_value_keys:
++                    # 对引擎而言 auto 是有效字面值（预填充/草稿器/专家缓存/DSpark）：按 auto 保存
++                    params[k] = "auto"
++                    continue
++                val = ""
++            # 2.2.0：参数为 auto 且原本没有记录时，不往 params 里塞空键（保留模板默认 / 清除语义）
++            if val or k in params:
++                params[k] = val
+         if fam == "qwen4":
+             params["base_model"] = self.base_model_var.get().strip() or "UD-IQ4_XS"
+             params["model_name"] = self.model_name_var.get().strip()
+@@ -4675,7 +5442,7 @@
+         last = ""
+         for i in range(attempts):
+             try:
+-                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/2.1.0"})
++                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "StrataDeck/2.2.0"})
+                 with urllib.request.urlopen(req, timeout=12):
+                     return True, ""
+             except Exception as exc:
+@@ -5781,7 +6548,7 @@
+         last = None
+         for attempt in range(4):
+             try:
+-                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/2.1.0"})
++                req = urllib.request.Request(OFFICIAL_FEED, headers={"User-Agent": "StrataDeck/2.2.0"})
+                 with urllib.request.urlopen(req, timeout=45) as resp:
+                     return json.loads(resp.read().decode("utf-8"))
+             except Exception as exc:
+@@ -6074,7 +6841,7 @@
+     def _quick_feed_reachable(self, timeout: float = 8) -> tuple[bool, str]:
+         try:
+             req = urllib.request.Request("https://github.com/Niko1221/Strata/releases/latest",
+-                                         method="HEAD", headers={"User-Agent": "StrataDeck/2.1.0"})
++                                         method="HEAD", headers={"User-Agent": "StrataDeck/2.2.0"})
+             with urllib.request.urlopen(req, timeout=timeout):
+                 return True, ""
+         except Exception as exc:
+@@ -6664,7 +7431,7 @@
+                 if repo.count("/") == 1:
+                     api = f"{HF_ENDPOINT}/api/models/{repo}/tree/main?recursive=true"
+                     try:
+-                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/2.1.0"})
++                        req = urllib.request.Request(api, headers={"User-Agent": "StrataDeck/2.2.0"})
+                         with urllib.request.urlopen(req, timeout=30) as resp:
+                             tree = json.loads(resp.read().decode("utf-8"))
+                         for item in tree:

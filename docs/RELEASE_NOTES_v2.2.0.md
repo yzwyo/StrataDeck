@@ -48,4 +48,4 @@
 ## 五、升级说明
 
 - 直接替换 `StrataDeck.exe` / `StrataDeck_Portable.exe` 和 `strata_launcher.py` 即可；已有 `profiles.json` / `settings.json` 无需迁移（原有配置默认值不变）。
-- 本版为启动器程序/源码更新；仓库内 `strata_launcher.py`、`version_info.txt`、源码归档与文档已同步到 2.2.0，GitHub Release 附件仍为 v2.0.0 打包（需要重新打包可另行发布）。
+- **v2.2.0 发布包（GitHub Release v2.2.0）**：`StrataDeck-2.2.0-portable-full-win64.zip`（约 1.2 GB，仅 CUDA 13 的 q4_lite 0.1.100 + DFlash2）、`StrataDeck-2.2.0-terminal-init-win64.zip`（约 494 MB，Terminal + Control + DFlash2，按需安装引擎）、`StrataDeck-2.2.0-launcher-only.zip`（约 18 MB）、`strata-deck-v2.2.0-source.zip`（约 2.4 MB）；均为脱敏版，不含内部会话记录/AI 交接清单。

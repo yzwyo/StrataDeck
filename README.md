@@ -137,14 +137,14 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 ## 下载与安装
 
 > 当前启动器版本 **v2.2.0**：运行参数全面补齐（四大家族常用+高级，官方 0.2.48 对齐）并新增「高级参数」开关（关闭只看常用、打开显示全部）；同时包含 v2.1.0/v2.0.0 全部功能——自选模型按类别分流安装（Qwen4 / Hy4.1 / DeepSeek / 主引擎）、多引擎并存、模型与地址/运行参数按模型家族自动切换、环境修复等。详见 [v2.2.0 更新说明](docs/RELEASE_NOTES_v2.2.0.md)、[v2.1.0 更新说明](docs/RELEASE_NOTES_v2.1.0.md)、[v2.0.0 更新说明](docs/RELEASE_NOTES_v2.0.0.md) 与 [便携版说明](便携版说明.md) #29。
-> 下表为 **v2.0.0 发布包**（q4_lite 0.1.100 / Control 0.1.100 / Terminal 0.2.48，**portable-full 与 terminal-init 随包附带 DFlash2 草稿器**，RadixArk/Qwen4-35B-A3B-Dflash2，Apache-2.0，约 223 MB 含 LICENSE/NOTICE；随包 `profiles.json` 内置一套示例模板 `UD-IQ4_XS（示例）`，仅占位）。v2.2.0 为启动器源码/程序更新，发布附件尚未重新打包；已下载 2.0.0 的用户可直接替换为仓库内 2.2.0 的 `StrataDeck.exe` / `strata_launcher.py`。
+> 下表为 **v2.2.0 发布包**（启动器 v2.2.0；运行时仍为 q4_lite 0.1.100 / Control 0.1.100 / Terminal 0.2.48，**portable-full 与 terminal-init 随包附带 DFlash2 草稿器**，RadixArk/Qwen4-35B-A3B-Dflash2，Apache-2.0，约 223 MB 含 LICENSE/NOTICE；随包 `profiles.json` 内置一套示例模板 `UD-IQ4_XS（示例）`，仅占位）。已下载 2.0.0 的用户可直接替换为 v2.2.0 的 `StrataDeck.exe` / `StrataDeck_Portable.exe` / `strata_launcher.py`，或重新解压对应 v2.2.0 发布包。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-[`StrataDeck-2.0.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/StrataDeck-2.0.0-portable-full-win64.zip) | ≈ 1.2 GB | ✅ / ✅ | **推荐（仅 NVIDIA）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite 0.1.100**（驱动需支持 CUDA 13）+ Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器；AMD / Intel / 老驱动 / 要用其他模型请选 terminal-init |
-[`StrataDeck-2.0.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/StrataDeck-2.0.0-terminal-init-win64.zip) | ≈ 494 MB | ❌ / ❌ | **其他显卡（AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA）或其他模型家族（Hy4.1 / DeepSeek 等）选这个**：含 Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器，首次用「安装引擎」自动检测显卡从官方获取对应版本 |
-[`StrataDeck-2.0.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/StrataDeck-2.0.0-launcher-only.zip) | ≈ 18 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
-[`strata-deck-v2.0.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/strata-deck-v2.0.0-source.zip) | ≈ 2.4 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
+[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | ✅ / ✅ | **推荐（仅 NVIDIA）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite 0.1.100**（驱动需支持 CUDA 13）+ Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器；AMD / Intel / 老驱动 / 要用其他模型请选 terminal-init |
+[`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | ❌ / ❌ | **其他显卡（AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA）或其他模型家族（Hy4.1 / DeepSeek 等）选这个**：含 Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器，首次用「安装引擎」自动检测显卡从官方获取对应版本 |
+[`StrataDeck-2.2.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-launcher-only.zip) | ≈ 18 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
+[`strata-deck-v2.2.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/strata-deck-v2.2.0-source.zip) | ≈ 2.4 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
 
 > v1.8.2 及更早的附件仍保留在各自 Release；旧版启动器不含 DFlash2 参数与获取体验。
 
@@ -327,17 +327,17 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 > Current launcher **v2.2.0**: the runtime parameter menu is completed for all four model families (common + advanced, aligned with Strata 0.2.48) with an **Advanced parameters** toggle (off shows common options only; on reveals every parameter). It also includes everything from v2.1.0 / v2.0.0: per-category install of custom models (Qwen4 / Hy4.1 / DeepSeek / main engine), coexisting shape engines, family-aware path/parameter pages, environment repair and more. See the [v2.2.0 release notes](docs/RELEASE_NOTES_v2.2.0.md), [v2.1.0 notes](docs/RELEASE_NOTES_v2.1.0.md), [v2.0.0 notes](docs/RELEASE_NOTES_v2.0.0.md) and [portable notes](便携版说明.md).
 > parameter and path menus, Strata 0.2.48 adaptation, plus official install entries for Hy4.1-Flash and
 > DeepSeek-V4.1. Existing Qwen4 defaults are unchanged. See the [v2.0.0 release notes](docs/RELEASE_NOTES_v2.0.0.md).
-> The assets below are the **v2.0.0 packages** (q4_lite 0.1.100, Control 0.1.100, Terminal 0.2.48; **portable-full and terminal-init bundle the DFlash2 drafter**, RadixArk/Qwen4-35B-A3B-Dflash2, Apache-2.0, ~223 MB incl. LICENSE/NOTICE). v2.2.0 is a launcher source/program update; the release assets have not been re-packed yet — v2.0.0 users can drop in the 2.2.0 `StrataDeck.exe` / `strata_launcher.py` from the repository.
+> The assets below are the **v2.2.0 packages** (launcher v2.2.0; runtime q4_lite 0.1.100, Control 0.1.100, Terminal 0.2.48; **portable-full and terminal-init bundle the DFlash2 drafter**, RadixArk/Qwen4-35B-A3B-Dflash2, Apache-2.0, ~223 MB incl. LICENSE/NOTICE). v2.0.0 users can drop in the 2.2.0 `StrataDeck.exe` / `StrataDeck_Portable.exe` / `strata_launcher.py`, or unzip the matching v2.2.0 asset.
 > **portable-full and terminal-init bundle the DFlash2 drafter**, RadixArk/Qwen4-35B-A3B-Dflash2,
 > Apache-2.0, ≈ 223 MB with LICENSE/NOTICE). The bundled `profiles.json` ships one example template
 > `UD-IQ4_XS（示例）` (placeholder only; rebuilt from the real paths after installing a model).
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-[`StrataDeck-2.0.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/StrataDeck-2.0.0-portable-full-win64.zip) | ≈ 1.2 GB | yes / yes | **Recommended (NVIDIA only)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite 0.1.100 only** (driver must support CUDA 13) + Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; AMD / Intel / older drivers / other model families → use terminal-init |
-[`StrataDeck-2.0.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/StrataDeck-2.0.0-terminal-init-win64.zip) | ≈ 494 MB | no / no | **For other GPUs (AMD / Intel / NVIDIA without CUDA 13 drivers) and other model families (Hy4.1 / DeepSeek …)**: Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; the first-run engine install auto-detects the GPU and fetches the matching build |
-[`StrataDeck-2.0.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/StrataDeck-2.0.0-launcher-only.zip) | ≈ 18 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
-[`strata-deck-v2.0.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.0.0/strata-deck-v2.0.0-source.zip) | ≈ 2.4 MB | no / no | Source only (no models, no DFlash2 pack) |
+[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | yes / yes | **Recommended (NVIDIA only)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite 0.1.100 only** (driver must support CUDA 13) + Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; AMD / Intel / older drivers / other model families → use terminal-init |
+[`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | no / no | **For other GPUs (AMD / Intel / NVIDIA without CUDA 13 drivers) and other model families (Hy4.1 / DeepSeek …)**: Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; the first-run engine install auto-detects the GPU and fetches the matching build |
+[`StrataDeck-2.2.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-launcher-only.zip) | ≈ 18 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
+[`strata-deck-v2.2.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/strata-deck-v2.2.0-source.zip) | ≈ 2.4 MB | no / no | Source only (no models, no DFlash2 pack) |
 
 > No main model weights are bundled. `portable-full` and `terminal-init` include the DFlash2 drafter pack (≈ 223 MB, Apache-2.0, see `THIRD_PARTY_NOTICES.md`); `launcher-only` and source do not.
 

@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square" alt="platform">
   <img src="https://img.shields.io/badge/version-2.2.0-2DD4BF?style=flat-square" alt="version">
-  <img src="https://img.shields.io/badge/engine-multi--shape%20%C2%B7%20CUDA%2013-76B900?style=flat-square" alt="engine">
+  <img src="https://img.shields.io/badge/engine-multi--shape%20%C2%B7%20CUDA%2012%2F13%20%C2%B7%20HIP%20%C2%B7%20SYCL-76B900?style=flat-square" alt="engine">
   <img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square" alt="license">
   <img src="https://img.shields.io/badge/main%20model-not%20included-lightgrey?style=flat-square" alt="main model">
   <img src="https://img.shields.io/badge/DFlash2%20drafter-bundled-2DD4BF?style=flat-square" alt="DFlash2 drafter">
@@ -28,13 +28,14 @@
 
 ## 为什么会有 StrataDeck
 
-想本地跑 Qwen4-35B-A3B（主打，实测 256K 下 160 tok/s）？也想试 Tencent Hy4.1-Flash、DeepSeek-V4.1-Flash-1214、Qwen3.6 / 3.8 主引擎，或装自定义第三方大模型？**Strata 支持 RTX 全系（sm_75 / 86 / 89 / 120）、AMD 与 Intel 显卡**，StrataDeck 为每个模型家族接好了官方专用引擎（q4_lite / hy4 / dsv41 / 主引擎）——多引擎并存、随选随切，参数表和路径页也跟着模型走。注意：**随包引擎只有 CUDA 13 构建的 q4_lite**（portable-full），AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA 显卡请用 terminal-init 包，由官方安装流程自动匹配对应引擎。
+想本地跑 Qwen4-35B-A3B（主打，实测 256K 下 160 tok/s）？也想试 Tencent Hy4.1-Flash、DeepSeek-V4.1-Flash-1214、Qwen3.6 / 3.8 主引擎，或装自定义第三方大模型？**Strata 支持 NVIDIA（GTX / RTX 等全系，按驱动自动选 CUDA 13 或 CUDA 12）、AMD（HIP）与 Intel（SYCL）显卡**，StrataDeck 为每个模型家族接好了官方专用引擎（q4_lite / hy4 / dsv41 / 主引擎）——多引擎并存、随选随切，参数表和路径页也跟着模型走。注意：**随包引擎只有 CUDA 13 构建的 q4_lite**（portable-full），AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA 显卡请用 terminal-init 包，由安装流程自动匹配对应版本。
 不想用体积大、功能少的官方桌面版？不想每换一个版本就把所有分片重下一遍？用轻量终端版又嫌命令和参数太多？
 
 这就是做这层壳的原因：**留下 Strata 终端的速度与自由，去掉命令行的坑。**
 
 - 官方模型**分段多线程下载 + 断点续传**，装完自动切分、生成模型包
 - 第三方 GGUF **贴个地址就能装**，自动识别分片与 mmproj
+- **引擎部署安装范围（4 类引擎家族 × 4 种 Windows 后端）**：启动器可为 **主引擎**（Qwen3.8-Flash-Next / Qwen3.6 等）、**q4_lite**（Qwen4-35B-A3B）、**hy4**（Hy4.1-Flash）、**dsv41**（DeepSeek-V4.1-Flash-1214）四个引擎家族执行官方安装/更新/卸载；Windows x86_64 上按实测显卡从官方 feed 选包：NVIDIA 驱动 ≥580 → **CUDA 13**、≥525 → **CUDA 12**，AMD → **HIP**，Intel → **SYCL**（官方 feed 还含 ling32 / inkling2 / glimmer / nemochonk 等 shape 包，但启动器目前只开放上述 4 类入口）
 - **引擎 / Control / Terminal 分项更新**，版本可比对、可离线包安装；**多引擎并存**（q4_lite / hy4 / dsv41 / 主引擎各自独立安装，切换模型即切引擎）；**环境修复**一键检测显卡重装对应引擎（NVIDIA 按驱动选 CUDA 13 / 12，AMD → HIP，Intel → SYCL）
 - **运行参数与路径按模型家族自动切换**（Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / 主引擎），只显示当前家族适用的参数，隐藏字段保留不丢
 - 多模型**混搭复用 n-gram / 视觉 / MTP**，省几十 GB 磁盘
@@ -126,7 +127,7 @@ Strata 的 Qwen4 模型由多个部件组成，本工具允许按部件自由组
 | 项 | 要求 |
 |---|---|
 系统 | Windows 10 / 11 x64 |
-显卡 | NVIDIA RTX 全系（sm_75 / 86 / 89 / 120），CUDA 13 构建；需较新驱动 |
+显卡 | NVIDIA（GTX / RTX 等，驱动 ≥580 选 CUDA 13、≥525 选 CUDA 12）；AMD → HIP；Intel → SYCL；启动器按实测显卡自动选包 |
 显存 | 12 GB 起可跑 256K（IQ4_XS 150 tok/s、IQ3_XXS 160 tok/s，实测 12G 显存 + 32G 内存） |
 磁盘 | 引擎约 1.3 GB；模型 20–80 GB（按量化与部件） |
 内存 | 建议 32 GB（MoE 模型的专家层会占用较多内存） |
@@ -141,8 +142,8 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | ✅ / ✅ | **推荐（仅 NVIDIA）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite 0.1.100**（驱动需支持 CUDA 13）+ Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器；AMD / Intel / 老驱动 / 要用其他模型请选 terminal-init |
-[`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | ❌ / ❌ | **其他显卡（AMD / Intel / 驱动不支持 CUDA 13 的 NVIDIA）或其他模型家族（Hy4.1 / DeepSeek 等）选这个**：含 Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器，首次用「安装引擎」自动检测显卡从官方获取对应版本 |
+[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | ✅ / ✅ | **推荐（仅 NVIDIA，驱动支持 CUDA 13）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite 0.1.100** + Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器；非 RTX 的 NVIDIA 只要驱动 ≥580 也可直接用；AMD / Intel / 旧驱动 / 其他模型请选 terminal-init |
+[`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | ❌ / ❌ | **其他显卡（AMD / Intel / 驱动只支持 CUDA 12 的 NVIDIA）或其他模型家族（Hy4.1 / DeepSeek 等）选这个**：含 Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器，首次用「安装引擎」/「环境修复」自动检测显卡，从官方 feed 获取 CUDA 13 / CUDA 12 / HIP / SYCL 对应版本 |
 [`StrataDeck-2.2.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-launcher-only.zip) | ≈ 18 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
 [`strata-deck-v2.2.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/strata-deck-v2.2.0-source.zip) | ≈ 2.4 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
 
@@ -318,7 +319,7 @@ shape engines coexist and switching models switches the engine, parameter menu a
 
 ## Requirements
 
-Windows 10/11 x64 · NVIDIA RTX (sm_75/86/89/120) with recent drivers · 12 GB VRAM + 32 GB RAM is
+Windows 10/11 x64 · NVIDIA (GTX/RTX; CUDA 13 for driver ≥580, CUDA 12 for ≥525), AMD (HIP), Intel (SYCL) — auto-selected · 12 GB VRAM + 32 GB RAM is
 enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 GB for the engine ·
 20–80 GB for models. AMD / Apple Silicon / CPU-only are not supported by this CUDA build.
 
@@ -334,8 +335,8 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | yes / yes | **Recommended (NVIDIA only)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite 0.1.100 only** (driver must support CUDA 13) + Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; AMD / Intel / older drivers / other model families → use terminal-init |
-[`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | no / no | **For other GPUs (AMD / Intel / NVIDIA without CUDA 13 drivers) and other model families (Hy4.1 / DeepSeek …)**: Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; the first-run engine install auto-detects the GPU and fetches the matching build |
+[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | yes / yes | **Recommended (NVIDIA, CUDA 13 driver ≥580)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite 0.1.100 only** (non-RTX NVIDIA works too if the driver supports CUDA 13) + Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; AMD / Intel / CUDA 12 drivers / other model families → use terminal-init |
+[`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | no / no | **For other GPUs (AMD / Intel / NVIDIA with CUDA 12 drivers) and other model families (Hy4.1 / DeepSeek …)**: Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; engine install / environment repair auto-detects the GPU and picks the matching CUDA 13 / CUDA 12 / HIP / SYCL build from the official feed |
 [`StrataDeck-2.2.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-launcher-only.zip) | ≈ 18 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
 [`strata-deck-v2.2.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/strata-deck-v2.2.0-source.zip) | ≈ 2.4 MB | no / no | Source only (no models, no DFlash2 pack) |
 
@@ -351,7 +352,7 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 - New-profile by family (v2.0.0): the New button asks the family first (Qwen4 / Hy4.1-Flash / DeepSeek-V4.1 / main engine); non-Qwen4 skeletons follow the official config structure (`component:` exe references); a missing engine only warns and does not block; startup validates required paths (main weights / pack / tokenizer) and file existence
 - Coexisting shape engines (v2.0.0): `q4_lite / hy4 / dsv41 / main` install independently under `runtime/components/shapes/<shape>/engine/<version>`
 - `user_args` sync (v2.0.0): launcher edits mirror the template's explicit `user_args` and companion config keys so serve does not revert them
-- GPU-aware engine install (v2.0.1): engine downloads pick the package by the detected GPU — NVIDIA by driver (CUDA 13 for ≥580, CUDA 12 for ≥525), AMD → HIP, Intel → SYCL; the "environment repair" button reinstalls installed engines after a GPU swap
+- Engine install scope (4 families × 4 Windows backends): the launcher deploys/updates/uninstalls the **main engine**, **q4_lite**, **hy4** and **dsv41**; Windows packages are picked from the official feed by detected GPU — NVIDIA driver ≥580 → **CUDA 13**, ≥525 → **CUDA 12**, AMD → **HIP**, Intel → **SYCL** (the feed also carries ling32 / inkling2 / glimmer / nemochonk shapes, not exposed in the launcher yet); the "environment repair" button reinstalls installed engines after a GPU swap
 - DFlash2 drafter: auto-discovers `runtime/models/dflash2/*.pack`; a missing pack can be fetched/packed via Terminal `drafting fetch --mode dflash2` from the path row button
 - Self-healing templates: a missing template can be rebuilt from the profile snapshot
 - Stack: Python + CustomTkinter (CC0) + PyInstaller; single-file program `strata_launcher.py`

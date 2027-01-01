@@ -142,12 +142,14 @@ AMD / Apple Silicon / 纯 CPU 暂不支持（本发行版为 CUDA 构建）。
 
 | 附件（点名字直接下载） | 大小 | 含引擎 / CUDA | 适合 |
 |---|---|---|---|
-[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | ✅ / ✅ | **推荐（仅 NVIDIA，驱动支持 CUDA 13）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite 0.1.100** + Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器；非 RTX 的 NVIDIA 只要驱动 ≥580 也可直接用；AMD / Intel / 旧驱动 / 其他模型请选 terminal-init |
+[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | ✅ / ✅ | **推荐（仅 NVIDIA，驱动支持 CUDA 13）**：解压即用；**随包引擎只是 CUDA 13 构建的 q4_lite 0.1.100**（含 NVIDIA CUDA 13 运行库，见下方合规提示）+ Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器；非 RTX 的 NVIDIA 只要驱动 ≥580 也可直接用；AMD / Intel / 旧驱动 / 其他模型请选 terminal-init |
 [`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | ❌ / ❌ | **其他显卡（AMD / Intel / 驱动只支持 CUDA 12 的 NVIDIA）或其他模型家族（Hy4.1 / DeepSeek 等）选这个**：含 Terminal 0.2.48 + Control 0.1.100 + DFlash2 草稿器，首次用「安装引擎」/「环境修复」自动检测显卡，从官方 feed 获取 CUDA 13 / CUDA 12 / HIP / SYCL 对应版本 |
 [`StrataDeck-2.2.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-launcher-only.zip) | ≈ 18 MB | ❌ / ❌ | 已装过 Strata，只要一个启动器（不含 DFlash2 草稿器） |
 [`strata-deck-v2.2.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/strata-deck-v2.2.0-source.zip) | ≈ 2.4 MB | ❌ / ❌ | 源码（不含模型与 DFlash2 pack） |
 
 > v1.8.2 及更早的附件仍保留在各自 Release；旧版启动器不含 DFlash2 参数与获取体验。
+
+> **⚠️ 合规提示（CUDA 13）**：`portable-full` 随包包含 NVIDIA CUDA 13 运行库（`cublas64_13.dll` / `cublasLt64_13.dll` 等），其再分发受 **NVIDIA CUDA EULA** 限制；不接受该许可请改用 `terminal-init` / `launcher-only`，由 Strata 官方安装流程自行获取引擎。源码仓不含这些运行库，详见 `THIRD_PARTY_NOTICES.md` 与下方「许可与合规」。
 
 使用步骤（以 **full 全量包** 为例）：
 
@@ -335,12 +337,15 @@ enough for 256K context (IQ4_XS 150 tok/s, IQ3_XXS 160 tok/s measured) · ~1.3 G
 
 | Asset (click to download) | Size | Engine/CUDA | For |
 |---|---|---|---|
-[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | yes / yes | **Recommended (NVIDIA, CUDA 13 driver ≥580)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite 0.1.100 only** (non-RTX NVIDIA works too if the driver supports CUDA 13) + Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; AMD / Intel / CUDA 12 drivers / other model families → use terminal-init |
+[`StrataDeck-2.2.0-portable-full-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-portable-full-win64.zip) | ≈ 1.2 GB | yes / yes | **Recommended (NVIDIA, CUDA 13 driver ≥580)**: unzip and run; the bundled engine is the **CUDA 13 build of q4_lite 0.1.100 only** (bundles NVIDIA CUDA 13 runtime libraries — see the compliance note below; non-RTX NVIDIA works too if the driver supports CUDA 13) + Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; AMD / Intel / CUDA 12 drivers / other model families → use terminal-init |
 [`StrataDeck-2.2.0-terminal-init-win64.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-terminal-init-win64.zip) | ≈ 494 MB | no / no | **For other GPUs (AMD / Intel / NVIDIA with CUDA 12 drivers) and other model families (Hy4.1 / DeepSeek …)**: Terminal 0.2.48 + Control 0.1.100 + DFlash2 drafter; engine install / environment repair auto-detects the GPU and picks the matching CUDA 13 / CUDA 12 / HIP / SYCL build from the official feed |
 [`StrataDeck-2.2.0-launcher-only.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/StrataDeck-2.2.0-launcher-only.zip) | ≈ 18 MB | no / no | For users who already have Strata (launcher only; no DFlash2 pack) |
 [`strata-deck-v2.2.0-source.zip`](https://github.com/yzwyo/StrataDeck/releases/download/v2.2.0/strata-deck-v2.2.0-source.zip) | ≈ 2.4 MB | no / no | Source only (no models, no DFlash2 pack) |
 
 > No main model weights are bundled. `portable-full` and `terminal-init` include the DFlash2 drafter pack (≈ 223 MB, Apache-2.0, see `THIRD_PARTY_NOTICES.md`); `launcher-only` and source do not.
+
+> **⚠️ Compliance note (CUDA 13)**: `portable-full` bundles NVIDIA CUDA 13 runtime libraries (`cublas64_13.dll` / `cublasLt64_13.dll`, etc.), whose redistribution is governed by the **NVIDIA CUDA EULA**. If you do not accept it, use `terminal-init` / `launcher-only` and obtain the engine through the official Strata install flow; the source repository contains none of these libraries. See `THIRD_PARTY_NOTICES.md` and "License & compliance" below.
+
 
 ## Technical notes
 
